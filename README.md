@@ -9,7 +9,7 @@ research, which used different data and methods.
 
 ## Run it
 
-On a RunPod A100 SXM 80GB pod (PyTorch template) with a network volume of 100 GB or more,
+On a RunPod A100 80GB pod (PCIe or SXM) (PyTorch template) with a network volume of 100 GB or more,
 mounted at /workspace. Clone onto the volume so downloads, checkpoints and any merged weights
 survive a restart; setup.sh and run_all.sh keep the Hugging Face cache in the repo folder.
 

@@ -12,7 +12,7 @@ models:
     usd_per_1m_input_tokens: 5        # confirm against the published price on the run date
     usd_per_1m_output_tokens: 30
   gpu:
-    type: "A100 SXM 80GB"
+    type: "A100 PCIe 80GB"         # RunPod Secure Cloud, CA-MTL-3; confirm usd_per_hour against the deploy screen
     usd_per_hour: 1.79
 
 budget:

@@ -443,7 +443,7 @@ def test_config_values():
     assert not unfilled(cfg)
     f, g = cfg["models"]["frontier"], cfg["models"]["gpu"]
     assert (f["usd_per_1m_input_tokens"], f["usd_per_1m_output_tokens"]) == (5, 30)
-    assert (g["type"], g["usd_per_hour"]) == ("A100 SXM 80GB", 1.79)
+    assert (g["type"], g["usd_per_hour"]) == ("A100 PCIe 80GB", 1.79)
     assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora"
     assert cfg["eval"]["frontier_reasoning_effort"] == "medium"
     assert cfg["budget"]["max_openai_usd"] == 250
