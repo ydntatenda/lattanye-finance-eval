@@ -437,7 +437,10 @@ def test_env_snapshot(tmp_path):
 
 # ---------- change 5: config values ----------
 
-def test_config_values():
+def test_config_values(monkeypatch):
+    # deploy-time GPU overrides are tested separately; this test checks config.yaml itself
+    monkeypatch.delenv("LFE_GPU_TYPE", raising=False)
+    monkeypatch.delenv("LFE_GPU_USD_PER_HOUR", raising=False)
     from lfe.common import load_config, unfilled
     cfg = load_config()
     assert not unfilled(cfg)
