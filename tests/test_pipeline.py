@@ -192,3 +192,171 @@ def test_dry_run_end_to_end(tmp_path):
     assert (tmp_path / "results_dryrun" / "cost_vs_score.png").exists()
     # rerunning a finished setting is a no-op
     assert "already complete" in run("lfe.run_eval", "--model", "base", "--dry-run")
+
+
+# ---------- change 1: t2 drops the Opinion and Basis sections ----------
+
+FAKE_REPORT = """Report of the auditor-general to the Free State Provincial Legislature and the council on Test Local Municipality
+Report on the audit of the financial statements
+Qualified opinion
+I have audited the financial statements. In my opinion, except for the possible effects of the matter described,
+the financial statements present fairly, in all material respects, the financial position.
+Basis for qualified opinion
+Property, plant and equipment
+I was unable to obtain sufficient appropriate audit evidence for infrastructure assets.
+Emphasis of matters
+I draw attention to the matters below. My opinion is not modified in respect of these matters.
+Material losses
+Water losses of R12 million were incurred.
+Report on the audit of compliance with legislation
+Irregular expenditure of R40 million was not prevented, as required by section 62(1)(d) of the MFMA.
+"""
+
+
+def test_t2_excerpt_drops_opinion_and_basis_sections():
+    ex = t2_audit.findings_excerpt(FAKE_REPORT)
+    assert ex is not None and ex.startswith("Emphasis of matters")
+    for leak in ["Qualified opinion", "Basis for", "except for", "present fairly", "unable to obtain"]:
+        assert leak not in ex
+    masked = t2_audit.mask(ex)
+    assert "Irregular expenditure of R40 million" in masked
+
+
+def test_t2_skips_report_when_sections_not_found():
+    assert t2_audit.findings_excerpt("Some unrelated document text " * 50) is None
+    no_next = FAKE_REPORT.split("Emphasis of matters")[0]
+    assert t2_audit.findings_excerpt(no_next) is None
+    assert t2_audit.to_task(no_next, "Qualified", ["Qualified"], "Test", 2023) is None
+
+
+def test_t2_unqualified_heading_wording_also_removed():
+    clean = FAKE_REPORT.replace("Qualified opinion\n", "Opinion\n").replace("Basis for qualified opinion", "Basis for opinion")
+    ex = t2_audit.findings_excerpt(clean)
+    assert ex is not None and ex.startswith("Emphasis of matters") and "Basis for" not in ex
+
+
+def test_t2_samples_file_written(tmp_path, monkeypatch):
+    from lfe import build_datasets
+    monkeypatch.setattr(build_datasets, "DATASETS", tmp_path / "datasets")
+    from lfe.build_datasets import record
+    p, a, why = t2_audit.to_task(FAKE_REPORT, "Qualified", ["Qualified", "Unqualified - No findings"], "Test", 2023)
+    rec = record("t2_audit", "heldout", "TST", 0, p, a, why, {"report_url": "https://example.test/r.pdf"})
+    build_datasets.write_t2_samples({"heldout": [rec], "train": []})
+    text = (tmp_path / "datasets" / "review" / "t2_samples.md").read_text()
+    assert "label Qualified" in text and "Emphasis of matters" in text and "except for" not in text
+
+
+# ---------- change 2: GPT-5.5 settings, finish_reason and truncation ----------
+
+class _FakeCompletions:
+    def __init__(self, finish="stop", reject_effort=False):
+        self.calls, self.finish, self.reject = [], finish, reject_effort
+
+    async def create(self, **kw):
+        self.calls.append(kw)
+        if self.reject:
+            raise RuntimeError("Unsupported parameter: 'reasoning_effort'")
+        from types import SimpleNamespace as NS
+        return NS(usage=NS(prompt_tokens=100, completion_tokens=50),
+                  choices=[NS(finish_reason=self.finish, message=NS(content='{"value": 1'))])
+
+
+def _fake_backend(tmp_path, monkeypatch, **kw):
+    from types import SimpleNamespace as NS
+    from lfe import models
+    monkeypatch.setattr(models, "RESULTS", tmp_path)
+    b = models.OpenAIBackend.__new__(models.OpenAIBackend)
+    b.cfg = {"eval": {"temperature": 0, "frontier_reasoning_effort": "medium"}, "budget": {"max_openai_usd": 100}}
+    b.model, b.p_in, b.p_out = "gpt-5.5", 5 / 1e6, 30 / 1e6
+    b.temperature_supported, b.reasoning_effort = True, "medium"
+    b.spend_path = tmp_path / "openai_spend.json"
+    comp = _FakeCompletions(**kw)
+    b.client = NS(chat=NS(completions=comp))
+    return b, comp
+
+
+def test_frontier_sends_reasoning_effort_and_16k_limit(tmp_path, monkeypatch):
+    b, comp = _fake_backend(tmp_path, monkeypatch, finish="length")
+    task = {"task_id": "t1_uifw-heldout-00000", "task_type": "t1_uifw",
+            "messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}], "answer": {"value": 1.0}}
+    rep = b.run([task])[0]
+    assert comp.calls[0]["reasoning_effort"] == "medium"
+    assert comp.calls[0]["max_completion_tokens"] == 16000
+    assert rep["finish_reason"] == "length"
+    from lfe.run_eval import make_row
+    row = make_row("gpt-5.5-zeroshot", "gpt-5.5", "zero-shot", "full", task, rep, "")
+    assert row["truncated"] == 1 and row["invalid_json"] == 0 and row["score"] == 0
+
+
+def test_frontier_refuses_to_drop_reasoning_effort(tmp_path, monkeypatch):
+    import pytest
+    from lfe.common import GateError
+    b, _ = _fake_backend(tmp_path, monkeypatch, reject_effort=True)
+    task = {"task_id": "x", "task_type": "t1_uifw", "messages": [{"role": "system", "content": "s"},
+                                                                {"role": "user", "content": "q"}]}
+    with pytest.raises(GateError):
+        b.run([task])
+
+
+def test_invalid_json_without_truncation_is_counted_as_invalid():
+    from lfe.run_eval import make_row
+    task = {"task_id": "x", "task_type": "t1_uifw", "answer": {"value": 1.0}, "meta": {}}
+    rep = {"text": "not json", "finish_reason": "stop", "input_tokens": 1, "output_tokens": 1,
+           "latency_s": 0, "latency_note": "", "cost_usd": 0, "error": ""}
+    row = make_row("m", "v", "s", "full", task, rep, "")
+    assert row["invalid_json"] == 1 and row["truncated"] == 0
+
+
+# ---------- change 3: adapter serving probe and text-only LoRA targets ----------
+
+def test_lora_targets_exclude_non_text_modules():
+    import re
+    from lfe.train_lora import TARGET_MODULES
+    assert re.fullmatch(TARGET_MODULES, "model.layers.0.self_attn.q_proj")
+    assert re.fullmatch(TARGET_MODULES, "model.language_model.layers.5.mlp.down_proj")
+    for n in ["model.visual.blocks.0.mlp.down_proj", "model.vision_tower.layers.0.self_attn.q_proj",
+              "model.multi_modal_projector.linear_1", "lm_head"]:
+        assert not re.fullmatch(TARGET_MODULES, n)
+
+
+def test_probe_writes_nothing(tmp_path):
+    env = {**os.environ, "LFE_DATA_ROOT": str(tmp_path), "PYTHONPATH": str(ROOT)}
+    from lfe.build_datasets import record
+    from lfe.common import write_jsonl
+    rows = []
+    for i in range(6):
+        c = t4_payroll.generate(1, i, HELD)
+        p, a, why = t4_payroll.to_task(c)
+        ids = [l.split(",")[0] for l in c["payroll_csv"].splitlines()[1:]]
+        rows.append(record("t4_payroll", "heldout", c["entity"], i, p, a, why, {"persal_nos": ids}))
+    write_jsonl(tmp_path / "datasets" / "heldout.jsonl", rows)
+    r = subprocess.run([sys.executable, "-m", "lfe.run_eval", "--model", "adapted", "--dry-run", "--probe", "5"],
+                       cwd=ROOT, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "probe passed" in r.stdout and r.stdout.count("score") == 5
+    assert not (tmp_path / "results_dryrun" / "results.csv").exists()
+    assert "serve_smoke" in (ROOT / "run_all.sh").read_text().split("step train ")[0]
+
+
+# ---------- change 4: environment provenance ----------
+
+def test_env_snapshot(tmp_path):
+    env = {**os.environ, "LFE_DATA_ROOT": str(tmp_path), "PYTHONPATH": str(ROOT)}
+    subprocess.run([sys.executable, "-m", "lfe.env_snapshot"], cwd=ROOT, env=env, check=True, capture_output=True)
+    text = (tmp_path / "results" / "environment.txt").read_text()
+    assert "## nvidia-smi" in text and "## pip freeze" in text and "pyyaml" in text.lower()
+    setup = (ROOT / "setup.sh").read_text()
+    assert "lfe.env_snapshot" in setup and "git commit" in setup
+
+
+# ---------- change 5: config values ----------
+
+def test_config_values():
+    from lfe.common import load_config, unfilled
+    cfg = load_config()
+    assert not unfilled(cfg)
+    f, g = cfg["models"]["frontier"], cfg["models"]["gpu"]
+    assert (f["usd_per_1m_input_tokens"], f["usd_per_1m_output_tokens"]) == (5, 30)
+    assert (g["type"], g["usd_per_hour"]) == ("A100 SXM 80GB", 1.79)
+    assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora"
+    assert cfg["eval"]["frontier_reasoning_effort"] == "medium"

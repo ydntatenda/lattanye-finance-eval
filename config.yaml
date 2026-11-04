@@ -1,4 +1,4 @@
-# Every value marked FILL must be set before run_all.sh will start.
+# Any value marked FILL must be set before run_all.sh will start.
 # The run refuses to compute or report costs from guessed prices.
 
 seed: 1234
@@ -9,17 +9,17 @@ models:
     chat_template_kwargs: {enable_thinking: false}
   frontier:
     openai_model: "gpt-5.5"           # verified at setup against the models list
-    usd_per_1m_input_tokens: FILL     # published price on the run date
-    usd_per_1m_output_tokens: FILL
+    usd_per_1m_input_tokens: 5        # confirm against the published price on the run date
+    usd_per_1m_output_tokens: 30
   gpu:
-    type: FILL                        # e.g. "H100 80GB SXM"
-    usd_per_hour: FILL                # your RunPod hourly rate
+    type: "A100 SXM 80GB"
+    usd_per_hour: 1.79
 
 budget:
   max_openai_usd: 100
 
 hub:
-  hf_adapter_repo: FILL               # e.g. "ydntatenda/lattanye-finance-qwen-lora" (created private)
+  hf_adapter_repo: "ydntatenda/lattanye-finance-qwen-lora"   # created private
 
 sources:
   municipal_money_api: "https://municipaldata.treasury.gov.za/api"
@@ -62,6 +62,7 @@ payroll_generator:
 
 eval:
   temperature: 0
+  frontier_reasoning_effort: medium   # sent explicitly to GPT-5.5 and stated in REPORT.md
   variance_sample_size: 60
   variance_runs: 3
   fewshot_examples: 3

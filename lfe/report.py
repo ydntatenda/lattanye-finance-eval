@@ -12,6 +12,8 @@ import sys
 from collections import defaultdict
 
 from .common import DATASETS, RESULTS, ROOT, TASK_TYPES, load_config
+from .models import FRONTIER_MAX_TOKENS as FRONTIER_MAX
+from .models import MAX_TOKENS as QWEN_MAX
 from .run_eval import out_dir
 
 ORDER = ["qwen3.5-4b-base", "qwen3.5-4b-lattanye-lora", "gpt-5.5-zeroshot", "gpt-5.5-3shot"]
@@ -25,6 +27,7 @@ def load(path):
         r["score"] = float(r["score"])
         r["serious_error"] = int(r["serious_error"])
         r["invalid_json"] = int(r["invalid_json"])
+        r["truncated"] = int(r.get("truncated") or 0)
         r["cost_usd"] = float(r["cost_usd"])
     return rows
 
@@ -53,6 +56,7 @@ def summarise(rows):
                 "score_micro": round(score, 4),
                 "serious_errors_per_1000": round(1000 * sum(r["serious_error"] for r in rs) / n, 1),
                 "invalid_json_per_1000": round(1000 * sum(r["invalid_json"] for r in rs) / n, 1),
+                "truncated_per_1000": round(1000 * sum(r["truncated"] for r in rs) / n, 1),
                 "cost_per_1000_tasks_usd": round(1000 * sum(r["cost_usd"] for r in rs) / n, 4),
                 "api_errors": sum(1 for r in rs if r["error"]),
             })
@@ -105,11 +109,13 @@ def chart(summary, path):
 
 
 def table(summary, tt):
-    lines = ["| Model | Score | Serious errors / 1k | Invalid JSON / 1k | Cost / 1k tasks (USD) | Tasks |", "|---|---|---|---|---|---|"]
+    lines = ["| Model | Score | Serious errors / 1k | Invalid JSON / 1k | Truncated / 1k | Cost / 1k tasks (USD) | Tasks |",
+             "|---|---|---|---|---|---|---|"]
     for s in summary:
         if s["task_type"] == tt:
             lines.append(f"| {s['model']} | {100 * s['score']:.1f}% | {s['serious_errors_per_1000']:.1f} | "
-                         f"{s['invalid_json_per_1000']:.1f} | {s['cost_per_1000_tasks_usd']:.4f} | {s['n_tasks']} |")
+                         f"{s['invalid_json_per_1000']:.1f} | {s['truncated_per_1000']:.1f} | "
+                         f"{s['cost_per_1000_tasks_usd']:.4f} | {s['n_tasks']} |")
     return "\n".join(lines)
 
 
@@ -180,6 +186,13 @@ def main(argv=None) -> int:
            "GPT-5.5 was also run with three worked examples from the training set.", "",
            f"Models and versions: " + "; ".join(f"{m} = {v} ({s})" for m, v, s in versions) + ".",
            f"Run dates (UTC): {', '.join(dates)}. Temperature {cfg['eval']['temperature']}.",
+           "",
+           f"Thinking and reasoning settings differ between the models, and this matters for the comparison: "
+           f"Qwen3.5-4B (base and adapted) ran with thinking off (chat template argument enable_thinking=false, "
+           f"up to {QWEN_MAX} output tokens). GPT-5.5 ran with reasoning on, reasoning_effort="
+           f"{cfg['eval']['frontier_reasoning_effort']}, up to {FRONTIER_MAX} output tokens including reasoning tokens. "
+           "A reply cut off at its token limit is counted as truncated, separately from invalid JSON, and scores zero.",
+           "",
            f"GPU: {cfg['models']['gpu']['type']} at ${cfg['models']['gpu']['usd_per_hour']}/hour. "
            f"GPT-5.5 priced at ${cfg['models']['frontier']['usd_per_1m_input_tokens']} / "
            f"${cfg['models']['frontier']['usd_per_1m_output_tokens']} per million input / output tokens.",
@@ -212,7 +225,9 @@ def main(argv=None) -> int:
            "but the task still measures rule application on generated data, not detection of real payroll fraud.",
            "- t3_procurement labels are three stated rules applied to real award records. A flag means the record meets "
            "a rule, not that wrongdoing is proven.",
-           "- t2_audit masks the words that name the outcome, but other wording in a report may still correlate with it.",
+           "- t2_audit removes the Opinion and Basis for opinion sections and masks outcome words in the rest, but the "
+           "findings that remain still correlate with the outcome by design. Where an outcome class is defined by a "
+           "section's presence (for example emphasis of matter items), that section's heading is a direct cue.",
            "- Each model ran once on the full suite at temperature 0; variance was measured on a sample only.",
            "- The suite is a few hundred tasks from one country's public data. It is evidence about these tasks, "
            "not about public finance work in general.",

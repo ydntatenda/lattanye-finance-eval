@@ -10,5 +10,10 @@ git config user.name  >/dev/null 2>&1 || git config user.name  "lattanye-eval"
 git config user.email >/dev/null 2>&1 || git config user.email "eval@lattanye.group"
 
 python -m pytest -q tests
+
+python -m lfe.env_snapshot
+git add results/environment.txt
+git commit -qm "environment: pip freeze and nvidia-smi" || echo "environment.txt unchanged"
+
 python -m lfe.verify
 echo "setup complete"

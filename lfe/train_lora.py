@@ -15,6 +15,11 @@ import sys
 
 from .common import DATASETS, ROOT, GateError, load_config, read_jsonl, rng
 
+# LoRA on the language model's linear layers only. If the checkpoint also carries a vision
+# tower or other non-text modules, they are excluded, so vLLM can serve the adapter.
+TEXT_PROJ = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+TARGET_MODULES = r"^(?!.*(?:visual|vision|image|audio|mm_projector|multi_modal)).*\.(?:" + "|".join(TEXT_PROJ) + r")$"
+
 
 def git_commit() -> str:
     try:
@@ -75,15 +80,23 @@ def main(argv=None) -> int:
         eval_steps=5 if args.smoke else 50, save_strategy="no", seed=cfg["seed"], report_to="none",
     )
     peft = LoraConfig(r=tc["lora_r"], lora_alpha=tc["lora_alpha"], lora_dropout=tc["lora_dropout"],
-                      target_modules="all-linear", task_type="CAUSAL_LM")
+                      target_modules=TARGET_MODULES, task_type="CAUSAL_LM")
     trainer = SFTTrainer(model=m["hf_id"], args=sft, train_dataset=Dataset.from_list(train),
                          eval_dataset=Dataset.from_list(val), peft_config=peft, processing_class=tok,
                          model_init_kwargs={"torch_dtype": torch.bfloat16})
+    adapted = [n for n, _ in trainer.model.named_modules() if n.endswith("lora_A")]
+    skipped_nontext = [n for n, _ in trainer.model.named_modules()
+                       if n.split(".")[-1] in TEXT_PROJ and any(k in n for k in ("visual", "vision", "image", "audio"))]
+    if not adapted:
+        raise GateError("LoRA matched no modules; check TARGET_MODULES against the model's module names")
+    print(f"LoRA attached to {len(adapted)} text modules; {len(skipped_nontext)} non-text modules left untouched")
     trainer.train()
     trainer.save_model(str(out_dir))
 
     history = trainer.state.log_history
     prov = {"base_model": m["hf_id"], "seed": cfg["seed"], "git_commit": git_commit(), "train_config": tc,
+            "lora_target_modules": TARGET_MODULES, "lora_modules_adapted": len(adapted),
+            "nontext_modules_skipped": len(skipped_nontext),
             "chat_template_kwargs": kwargs, "n_train": len(train), "n_val": len(val), "dropped_too_long": d1 + d2,
             "final_train_loss": next((h["loss"] for h in reversed(history) if "loss" in h), None),
             "final_eval_loss": next((h["eval_loss"] for h in reversed(history) if "eval_loss" in h), None)}

@@ -8,7 +8,8 @@ import time
 
 from .common import RESULTS, GateError, rng
 
-MAX_TOKENS = 8192
+MAX_TOKENS = 8192            # Qwen, thinking off
+FRONTIER_MAX_TOKENS = 16000  # GPT-5.5: reasoning tokens count against this limit
 
 
 def with_fewshot(task: dict, shots: list[dict]) -> list[dict]:
@@ -57,7 +58,7 @@ class VLLMBackend:
             "task_id": t["task_id"], "text": o.outputs[0].text,
             "input_tokens": len(o.prompt_token_ids), "output_tokens": len(o.outputs[0].token_ids),
             "latency_s": wall / len(tasks), "latency_note": "batch wall time / tasks",
-            "cost_usd": per_task_usd, "error": "",
+            "cost_usd": per_task_usd, "error": "", "finish_reason": o.outputs[0].finish_reason or "",
         } for t, o in zip(tasks, outs)]
 
 
@@ -72,6 +73,7 @@ class OpenAIBackend:
         self.p_out = f["usd_per_1m_output_tokens"] / 1e6
         self.client = AsyncOpenAI()
         self.temperature_supported = True
+        self.reasoning_effort = cfg["eval"]["frontier_reasoning_effort"]
         self.spend_path = RESULTS / "openai_spend.json"
 
     def spent(self) -> float:
@@ -83,7 +85,7 @@ class OpenAIBackend:
 
     def check_budget(self, tasks: list[dict], fewshot_chars: int = 0) -> None:
         chars = sum(len(json.dumps(t["messages"])) + fewshot_chars for t in tasks)
-        est = chars / 3.5 * self.p_in + len(tasks) * 2500 * self.p_out
+        est = chars / 3.5 * self.p_in + len(tasks) * 5000 * self.p_out  # reasoning output is the larger cost
         cap = self.cfg["budget"]["max_openai_usd"]
         if self.spent() + est > cap:
             raise GateError(f"OpenAI budget: spent ${self.spent():.2f}, this run estimated ${est:.2f}, cap ${cap}. "
@@ -91,8 +93,8 @@ class OpenAIBackend:
 
     async def _one(self, sem, task, msgs):
         async with sem:
-            kw = {"model": self.model, "messages": msgs, "max_completion_tokens": MAX_TOKENS,
-                  "response_format": {"type": "json_object"}}
+            kw = {"model": self.model, "messages": msgs, "max_completion_tokens": FRONTIER_MAX_TOKENS,
+                  "reasoning_effort": self.reasoning_effort, "response_format": {"type": "json_object"}}
             if self.temperature_supported:
                 kw["temperature"] = self.cfg["eval"]["temperature"]
             for attempt in range(6):
@@ -105,16 +107,20 @@ class OpenAIBackend:
                     return {"task_id": task["task_id"], "text": r.choices[0].message.content or "",
                             "input_tokens": u.prompt_tokens, "output_tokens": u.completion_tokens,
                             "latency_s": time.time() - t0, "latency_note": "per request",
-                            "cost_usd": cost, "error": ""}
+                            "cost_usd": cost, "error": "", "finish_reason": r.choices[0].finish_reason or ""}
                 except Exception as e:  # noqa: BLE001
                     msg = str(e)
+                    if "reasoning_effort" in msg:
+                        raise GateError(f"the API rejected reasoning_effort={self.reasoning_effort}; "
+                                        "not dropping it silently, because the report states the setting") from e
                     if "temperature" in msg and "temperature" in kw:
                         self.temperature_supported = False
                         kw.pop("temperature")
                         continue
                     if attempt == 5:
                         return {"task_id": task["task_id"], "text": "", "input_tokens": 0, "output_tokens": 0,
-                                "latency_s": 0.0, "latency_note": "", "cost_usd": 0.0, "error": msg[:300]}
+                                "latency_s": 0.0, "latency_note": "", "cost_usd": 0.0, "error": msg[:300],
+                                "finish_reason": "error"}
                     await asyncio.sleep(2 ** attempt)
 
     def run(self, tasks: list[dict], fewshot: dict[str, list[dict]] | None = None) -> list[dict]:
@@ -148,5 +154,6 @@ class MockBackend:
             text = t["target"] if r.random() < self.accuracy else '{"reason": "unsure"}'
             out.append({"task_id": t["task_id"], "text": text, "input_tokens": len(t["messages"][1]["content"]) // 4,
                         "output_tokens": 60, "latency_s": 0.01, "latency_note": "mock",
-                        "cost_usd": 0.0001 if "gpt" in self.name else 0.00001, "error": ""})
+                        "cost_usd": 0.0001 if "gpt" in self.name else 0.00001, "error": "",
+                        "finish_reason": "length" if r.random() < 0.05 else "stop"})
         return out

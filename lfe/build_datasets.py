@@ -98,20 +98,43 @@ def build_t2(cfg, mm) -> dict[str, list]:
     out = {"train": [], "heldout": []}
     for split, n in [("train", t["train"]), ("heldout", t["heldout"])]:
         cand = [o for o in rows if entity_in_heldout(o["demarcation.code"], frac) == (split == "heldout")]
-        cand = take(cand, int(n * 1.6), rng(cfg["seed"], "t2", split))
+        # more candidates than needed: some PDFs have no text layer, and some reports are skipped
+        # because their Opinion and Basis sections cannot be located with confidence
+        cand = take(cand, int(n * 2.5), rng(cfg["seed"], "t2", split))
         with ThreadPoolExecutor(8) as ex:
             texts = list(ex.map(lambda o: t2_audit_text(o, url_key), cand))
-        i = 0
+        i, skipped = 0, Counter()
         for o, text in zip(cand, texts):
-            if text is None or i >= n:
+            if i >= n:
+                break
+            if text is None:
+                skipped["no text layer"] += 1
                 continue
-            prompt, ans, reason = t2_audit.to_task(text, o[label_key], classes,
-                                                   o.get("demarcation.label", o["demarcation.code"]),
-                                                   o.get("financial_year_end.year"))
+            task = t2_audit.to_task(text, o[label_key], classes,
+                                    o.get("demarcation.label", o["demarcation.code"]),
+                                    o.get("financial_year_end.year"))
+            if task is None:
+                skipped["opinion sections not located"] += 1
+                continue
+            prompt, ans, reason = task
             out[split].append(record("t2_audit", split, o["demarcation.code"], i, prompt, ans, reason,
                                      {"report_url": o[url_key], "classes": classes}))
             i += 1
+        print(f"t2 {split}: {i} tasks, skipped {dict(skipped)}")
+    write_t2_samples(out)
     return out
+
+
+def write_t2_samples(out: dict[str, list]) -> None:
+    """Five masked excerpts, with their labels, for checking the masking by eye."""
+    rows = (out["heldout"] + out["train"])[:5]
+    path = DATASETS / "review" / "t2_samples.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as f:
+        f.write("# t2_audit: five masked excerpts\n\nCheck that nothing in the text gives the outcome away.\n\n")
+        for r in rows:
+            excerpt = r["messages"][1]["content"].split("Report excerpt:\n", 1)[-1]
+            f.write(f"## {r['task_id']}: label {r['answer']['opinion']}\n\n{r['meta']['report_url']}\n\n```\n{excerpt[:5000]}\n```\n\n")
 
 
 def t2_audit_text(o, url_key):

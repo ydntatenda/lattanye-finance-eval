@@ -44,6 +44,7 @@ phase_done "phase 2: baselines"
 
 # Phase 3: training
 step train_smoke   python -m lfe.train_lora --smoke
+step serve_smoke   python -m lfe.run_eval --model adapted --adapter-path adapter_smoke --probe 5
 step train         python -m lfe.train_lora
 phase_done "phase 3: adapter trained and pushed"
 
