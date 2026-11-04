@@ -44,6 +44,14 @@ def load(path):
     return rows
 
 
+def reprice_gpu(rows, usd_per_hour: float) -> None:
+    """Qwen cost is batch GPU time divided by tasks, so it can be recomputed at the price actually
+    billed. Every Qwen row is priced the same way, whatever price was set when it ran."""
+    for r in rows:
+        if r.get("latency_note") == "batch wall time / tasks" and not str(r["model"]).startswith("gpt"):
+            r["cost_usd"] = float(r["latency_s"]) * usd_per_hour / 3600
+
+
 def summarise(rows):
     full = [r for r in rows if r["run"] == "full"]
     g = defaultdict(list)
@@ -67,6 +75,9 @@ def summarise(rows):
                 "score": round(score, 4) if tt != "ALL" else round(sum(per_type) / len(per_type), 4),
                 "score_micro": round(score, 4),
                 "serious_errors_per_1000": round(1000 * sum(r["serious_error"] for r in rs) / n, 1),
+                # a reply with no parseable JSON cannot have a serious error, so also report the rate among answers
+                "serious_errors_per_1000_answered": round(1000 * sum(r["serious_error"] for r in rs) /
+                                                          max(1, n - sum(r["invalid_json"] + r["truncated"] for r in rs)), 1),
                 "invalid_json_per_1000": round(1000 * sum(r["invalid_json"] for r in rs) / n, 1),
                 "truncated_per_1000": round(1000 * sum(r["truncated"] for r in rs) / n, 1),
                 "cost_per_1000_tasks_usd": round(1000 * sum(r["cost_usd"] for r in rs) / n, 4),
@@ -121,11 +132,12 @@ def chart(summary, path):
 
 
 def table(summary, tt):
-    lines = ["| Model | Score | Serious errors / 1k | Invalid JSON / 1k | Truncated / 1k | Cost / 1k tasks (USD) | Tasks |",
-             "|---|---|---|---|---|---|---|"]
+    lines = ["| Model | Score | Serious errors / 1k | Serious / 1k answered | Invalid JSON / 1k | Truncated / 1k | Cost / 1k tasks (USD) | Tasks |",
+             "|---|---|---|---|---|---|---|---|"]
     for s in summary:
         if s["task_type"] == tt:
             lines.append(f"| {s['model']} | {100 * s['score']:.1f}% | {s['serious_errors_per_1000']:.1f} | "
+                         f"{s['serious_errors_per_1000_answered']:.1f} | "
                          f"{s['invalid_json_per_1000']:.1f} | {s['truncated_per_1000']:.1f} | "
                          f"{s['cost_per_1000_tasks_usd']:.4f} | {s['n_tasks']} |")
     return "\n".join(lines)
@@ -171,6 +183,7 @@ def main(argv=None) -> int:
         print("STOPPED: results.csv contains mock rows; refusing to build a report from them", file=sys.stderr)
         return 1
     cfg = load_config()
+    reprice_gpu(rows, cfg["models"]["gpu"]["usd_per_hour"])
     summary = summarise(rows)
     with open(d / "summary.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(summary[0].keys()))
@@ -214,7 +227,8 @@ def main(argv=None) -> int:
            f"GPU: {cfg['models']['gpu']['type']} at ${cfg['models']['gpu']['usd_per_hour']}/hour. "
            f"GPT-5.5 priced at ${cfg['models']['frontier']['usd_per_1m_input_tokens']} / "
            f"${cfg['models']['frontier']['usd_per_1m_output_tokens']} per million input / output tokens.",
-           "Qwen cost is GPU time for the batch divided by tasks; GPT-5.5 cost is tokens times the published price.", ""]
+           "Qwen cost is GPU time for the batch divided by tasks, at the hourly price RunPod billed for the pod "
+           "(GPU plus disk); GPT-5.5 cost is tokens times the published price.", ""]
     if serving:
         md += [f"Serving path for the adapted model: {serving['description']}."
                + (f" vLLM's LoRA path failed with: {serving['lora_error']}" if serving.get("lora_error") else "")
@@ -235,6 +249,10 @@ def main(argv=None) -> int:
            "## Graders and serious errors", "", (ROOT / "SERIOUS_ERRORS.md").read_text(), "",
            "Scores: numeric match within 0.5% (t1), exact class match (t2), mean F1 over flag types (t3, t4). "
            f"The overall score is the unweighted mean of the {len(reported)} task types reported.", "",
+           "A reply without parseable JSON, or cut off at the token limit, scores zero but cannot be judged for a "
+           "serious error. So a model that fails to answer can show fewer serious errors per 1,000 tasks than one that "
+           "answers every task; the 'per 1k answered' column divides by the replies that could be judged. "
+           "On t3 and t4 a single missed or wrong flag makes the whole reply a serious error.", "",
            "## Results", "", "### All task types", "", table(summary, "ALL"), ""]
     for tt in TASK_TYPES:
         if any(s["task_type"] == tt for s in summary):

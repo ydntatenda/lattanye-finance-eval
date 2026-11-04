@@ -446,7 +446,7 @@ def test_config_values(monkeypatch):
     assert not unfilled(cfg)
     f, g = cfg["models"]["frontier"], cfg["models"]["gpu"]
     assert (f["usd_per_1m_input_tokens"], f["usd_per_1m_output_tokens"]) == (5, 30)
-    assert (g["type"], g["usd_per_hour"]) == ("H100 80GB SXM", 3.99)
+    assert (g["type"], g["usd_per_hour"]) == ("H100 SXM 80GB", 4.014)
     assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora"
     assert cfg["eval"]["frontier_reasoning_effort"] == "medium"
     assert cfg["budget"]["max_openai_usd"] == 250
@@ -779,3 +779,39 @@ def test_task_types_after_replacement():
     assert TASK_TYPES == ["t1_uifw", "t2_audit", "t3_budget", "t4_payroll"]
     assert "etenders" not in (ROOT / "lfe" / "check_sources.py").read_text().lower()
     assert "t3_budget" in (ROOT / "SERIOUS_ERRORS.md").read_text()
+
+
+def test_verify_never_prints_token_in_remote():
+    import re
+    s = (ROOT / "lfe" / "verify.py").read_text()
+    assert "re.sub(r'//[^/@]+@', '//', remote)" in s
+    assert re.sub(r'//[^/@]+@', '//', "https://x-access-token:github_pat_ABC@github.com/o/r.git") == "https://github.com/o/r.git"
+
+
+def test_sft_config_uses_integer_warmup_steps_and_names_unknown_args():
+    import dataclasses
+    import pytest
+    from lfe.common import GateError, load_config
+    from lfe.train_lora import make_sft_config, sft_kwargs
+    tc = load_config()["train"]
+    kw = sft_kwargs(tc, False, 2880, 1234)
+    assert "warmup_ratio" not in kw
+    # 2880 examples / (1 x 16) = 180 steps per epoch, 2 epochs = 360 steps, 3% = 11
+    assert kw["warmup_steps"] == 11 and isinstance(kw["warmup_steps"], int)
+    assert sft_kwargs(tc, True, 2880, 1234)["warmup_steps"] == 1
+
+    @dataclasses.dataclass
+    class FakeSFTConfig:     # a release that dropped two of our arguments
+        output_dir: str = ""
+    with pytest.raises(GateError) as e:
+        make_sft_config(FakeSFTConfig, kw)
+    assert "warmup_steps" in str(e.value) and "eval_strategy" in str(e.value)
+
+
+def test_report_reprices_qwen_rows_at_the_billed_gpu_price():
+    from lfe.report import reprice_gpu
+    rows = [{"model": "qwen3.5-4b-base", "latency_note": "batch wall time / tasks", "latency_s": "0.676", "cost_usd": 0.000749},
+            {"model": "gpt-5.5-zeroshot", "latency_note": "per request", "latency_s": "9.0", "cost_usd": 0.02}]
+    reprice_gpu(rows, 4.014)
+    assert abs(rows[0]["cost_usd"] - 0.676 * 4.014 / 3600) < 1e-12
+    assert rows[1]["cost_usd"] == 0.02

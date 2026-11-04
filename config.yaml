@@ -12,8 +12,8 @@ models:
     usd_per_1m_input_tokens: 5        # confirm against the published price on the run date
     usd_per_1m_output_tokens: 30
   gpu:
-    type: "H100 80GB SXM"             # RunPod Secure Cloud, US
-    usd_per_hour: 3.99
+    type: "H100 SXM 80GB"             # RunPod Secure Cloud, US-MO-1, On-Demand
+    usd_per_hour: 4.014               # what RunPod billed for the pod (GPU plus disk), 2026-11-04
 
 budget:
   max_openai_usd: 250

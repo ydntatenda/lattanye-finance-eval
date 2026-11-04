@@ -128,10 +128,42 @@ def forward_check(model, tok, examples) -> list[float]:
     return losses
 
 
+WARMUP_FRACTION = 0.03
+
+
+def sft_kwargs(tc: dict, smoke: bool, n_train: int, seed: int) -> dict:
+    """Trainer settings. Warmup is given as a whole number of steps (3% of the run), because
+    transformers 5 removed warmup_ratio and reads a warmup_steps value below 1 as a ratio."""
+    per_step = tc["per_device_batch_size"] * tc["grad_accum"]
+    total = tc["smoke_steps"] if smoke else tc["epochs"] * math.ceil(n_train / per_step)
+    return dict(
+        output_dir=str(ROOT / "checkpoints"), num_train_epochs=tc["epochs"],
+        max_steps=tc["smoke_steps"] if smoke else -1,
+        per_device_train_batch_size=tc["per_device_batch_size"], gradient_accumulation_steps=tc["grad_accum"],
+        learning_rate=tc["learning_rate"], lr_scheduler_type="cosine",
+        warmup_steps=max(1, round(WARMUP_FRACTION * total)),
+        bf16=True, gradient_checkpointing=True, max_length=tc["max_seq_len"],
+        completion_only_loss=True, logging_steps=5, eval_strategy="steps",
+        eval_steps=5 if smoke else 100, save_strategy="no", seed=seed, report_to="none",
+    )
+
+
+def make_sft_config(SFTConfig, kw: dict):
+    """Build SFTConfig, failing with every unsupported argument named instead of one at a time."""
+    import dataclasses
+    known = {f.name for f in dataclasses.fields(SFTConfig)}
+    unknown = sorted(set(kw) - known)
+    if unknown:
+        raise GateError(f"SFTConfig in the installed trl does not accept {unknown}; update sft_kwargs in lfe/train_lora.py")
+    return SFTConfig(**kw)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--forward-check", action="store_true")
+    ap.add_argument("--config-check", action="store_true",
+                    help="build the trainer config only (no model load), to catch argument changes in new releases")
     args = ap.parse_args(argv)
 
     from datasets import Dataset
@@ -152,6 +184,13 @@ def main(argv=None) -> int:
     val, d2 = render(tok, val_rows, kwargs, tc["max_seq_len"])
     if d1 + d2 > 0.05 * len(rows):
         raise GateError(f"{d1 + d2} of {len(rows)} training examples exceed max_seq_len; shrink inputs or raise the limit")
+
+    if args.config_check:
+        sft = make_sft_config(SFTConfig, sft_kwargs(tc, False, len(train), cfg["seed"]))
+        make_sft_config(SFTConfig, sft_kwargs(tc, True, len(train), cfg["seed"]))
+        print(f"config check passed: {len(train)} training examples, warmup_steps={sft.warmup_steps}, "
+              f"lr scheduler {sft.lr_scheduler_type}")
+        return 0
 
     model, loader = load_model(m["hf_id"])
     names = [n for n, _ in model.named_modules()]
@@ -178,15 +217,7 @@ def main(argv=None) -> int:
         return 0
 
     out_dir = DATA_ROOT / ("adapter_smoke" if args.smoke else "adapter")
-    sft = SFTConfig(
-        output_dir=str(ROOT / "checkpoints"), num_train_epochs=tc["epochs"],
-        max_steps=tc["smoke_steps"] if args.smoke else -1,
-        per_device_train_batch_size=tc["per_device_batch_size"], gradient_accumulation_steps=tc["grad_accum"],
-        learning_rate=tc["learning_rate"], lr_scheduler_type="cosine", warmup_steps=11,
-        bf16=True, gradient_checkpointing=True, max_length=tc["max_seq_len"],
-        completion_only_loss=True, logging_steps=5, eval_strategy="steps",
-        eval_steps=5 if args.smoke else 100, save_strategy="no", seed=cfg["seed"], report_to="none",
-    )
+    sft = make_sft_config(SFTConfig, sft_kwargs(tc, args.smoke, len(train), cfg["seed"]))
     peft = LoraConfig(r=tc["lora_r"], lora_alpha=tc["lora_alpha"], lora_dropout=tc["lora_dropout"],
                       target_modules=TARGET_MODULES, task_type="CAUSAL_LM")
     trainer = SFTTrainer(model=model, args=sft, train_dataset=Dataset.from_list(train),
