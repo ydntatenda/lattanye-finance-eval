@@ -2,6 +2,10 @@
 
   python -m lfe.verify           # full check on the pod
   python -m lfe.verify --offline # config only
+  python -m lfe.verify --openai-only   # just the OpenAI key and model (before run_frontier.sh)
+
+LFE_SKIP_FRONTIER=1 skips the OpenAI checks, so the GPU work can start before the OpenAI key
+is in place. GPT-5.5 then runs later with run_frontier.sh, on the same frozen held-out suite.
 """
 from __future__ import annotations
 
@@ -47,13 +51,42 @@ def model_support(hf_id: str) -> list[str]:
     return problems
 
 
+def skip_frontier() -> bool:
+    return os.environ.get("LFE_SKIP_FRONTIER") == "1"
+
+
+def required_env() -> list[str]:
+    return ["HF_TOKEN"] if skip_frontier() else ["OPENAI_API_KEY", "HF_TOKEN"]
+
+
+def openai_check(cfg) -> list[str]:
+    key = os.environ.get("OPENAI_API_KEY", "")
+    if not key:
+        return ["environment variable OPENAI_API_KEY is not set"]
+    if key.startswith("sk-ant-"):
+        return ["OPENAI_API_KEY holds an Anthropic key (starts with sk-ant-); it needs an OpenAI key"]
+    try:
+        from openai import OpenAI
+        ids = {m.id for m in OpenAI().models.list()}
+    except Exception as e:  # noqa: BLE001
+        return [f"OpenAI key does not work: {e}"]
+    want = cfg["models"]["frontier"]["openai_model"]
+    if want not in ids:
+        return [f"OpenAI model {want} not available to this key. Available: {sorted(i for i in ids if 'gpt-5' in i)}"]
+    print(f"OpenAI model available: {want}")
+    return []
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--model-support-only", action="store_true")
+    ap.add_argument("--openai-only", action="store_true")
     args = ap.parse_args(argv)
     cfg = load_config()
     problems = []
+    if args.openai_only:
+        return report(openai_check(cfg))
     if args.model_support_only:
         return report(model_support(cfg["models"]["base_qwen"]["hf_id"]))
 
@@ -65,7 +98,7 @@ def main(argv=None) -> int:
     if args.offline:
         return report(problems)
 
-    for var in ["OPENAI_API_KEY", "HF_TOKEN"]:
+    for var in required_env():
         if not os.environ.get(var):
             problems.append(f"environment variable {var} is not set")
     free_gb = shutil.disk_usage(ROOT).free / 1e9
@@ -93,16 +126,10 @@ def main(argv=None) -> int:
         print(f"Hugging Face user: {who.get('name')}")
     except Exception as e:  # noqa: BLE001
         problems.append(f"Hugging Face token does not work: {e}")
-    try:
-        from openai import OpenAI
-        ids = {m.id for m in OpenAI().models.list()}
-        if cfg["models"]["frontier"]["openai_model"] not in ids:
-            close = sorted(i for i in ids if "gpt-5" in i)
-            problems.append(f"OpenAI model {cfg['models']['frontier']['openai_model']} not available to this key. Available: {close}")
-        else:
-            print(f"OpenAI model available: {cfg['models']['frontier']['openai_model']}")
-    except Exception as e:  # noqa: BLE001
-        problems.append(f"OpenAI key does not work: {e}")
+    if skip_frontier():
+        print("LFE_SKIP_FRONTIER=1: OpenAI checks skipped; run run_frontier.sh once the key is set")
+    else:
+        problems += openai_check(cfg)
     return report(problems)
 
 

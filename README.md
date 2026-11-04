@@ -21,6 +21,16 @@ bash setup.sh               # installs, runs the offline tests, checks keys, GPU
 bash run_all.sh             # runs everything; add --pause to stop after each phase
 ```
 
+If the OpenAI key is not ready, the GPU work does not have to wait:
+
+```bash
+export LFE_SKIP_FRONTIER=1
+bash setup.sh && bash run_all.sh   # everything except GPT-5.5; the pod can stop when it ends
+# later, on the pod or any machine with this repo and requirements.txt installed:
+export OPENAI_API_KEY=...          # an OpenAI key (verify rejects an Anthropic sk-ant- key)
+bash run_frontier.sh               # GPT-5.5 zero-shot and 3-shot on the same held-out suite, then the report
+```
+
 Decided before any model runs (in config.yaml): GPT-5.5 spend is capped at $250, and if the
 audit task has fewer than 80 held-out reports it is dropped and the results cover three task types.
 

@@ -605,3 +605,36 @@ def test_gpu_can_be_set_at_deploy_time(monkeypatch):
     monkeypatch.setenv("LFE_GPU_USD_PER_HOUR", "1.79")
     g = load_config()["models"]["gpu"]
     assert (g["type"], g["usd_per_hour"]) == ("A100 PCIe 80GB", 1.79)
+
+
+# ---------- GPU work can start before the OpenAI key is in place ----------
+
+def test_skip_frontier_does_not_require_openai_key(monkeypatch):
+    from lfe import verify
+    monkeypatch.delenv("LFE_SKIP_FRONTIER", raising=False)
+    assert verify.required_env() == ["OPENAI_API_KEY", "HF_TOKEN"]
+    monkeypatch.setenv("LFE_SKIP_FRONTIER", "1")
+    assert verify.required_env() == ["HF_TOKEN"]
+
+
+def test_openai_check_rejects_anthropic_key(monkeypatch):
+    from lfe import verify
+    from lfe.common import load_config
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-ant-api03-not-a-real-key")
+    problems = verify.openai_check(load_config())
+    assert problems and "Anthropic key" in problems[0]
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert "not set" in verify.openai_check(load_config())[0]
+
+
+def test_skip_frontier_mode_and_run_frontier_script():
+    s = (ROOT / "run_all.sh").read_text()
+    assert 'if [[ "${LFE_SKIP_FRONTIER:-0}" == "1" ]]; then' in s
+    # the report only runs once both GPT-5.5 baselines have finished
+    assert s.index("-f .state/eval_frontier && -f .state/eval_frontier_fewshot") < s.index("step report")
+    f = (ROOT / "run_frontier.sh").read_text()
+    assert f.index("lfe.verify --openai-only") < f.index("--model frontier\n") < f.index("--model frontier_fewshot") < f.index("lfe.report")
+    assert "datasets/heldout.jsonl" in f      # never builds a new suite; uses the one from phase 1
+    assert "build_datasets" not in f and "train_lora" not in f
+    for script in ["run_all.sh", "run_frontier.sh"]:
+        assert subprocess.run(["bash", "-n", str(ROOT / script)]).returncode == 0
