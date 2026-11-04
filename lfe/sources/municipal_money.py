@@ -49,7 +49,7 @@ class MunicipalMoney:
         data = _get(f"{self.api}/cubes/{cube}/model")
         return data.get("model", data)
 
-    def facts(self, cube: str, cut: dict | None = None, pagesize: int = 10_000) -> list[dict]:
+    def facts(self, cube: str, cut: dict | None = None, pagesize: int = 10_000, limit: int | None = None) -> list[dict]:
         params = {"pagesize": pagesize}
         if cut:
             params["cut"] = "|".join(f'{k}:"{v}"' if isinstance(v, str) else f"{k}:{v}" for k, v in cut.items())
@@ -60,8 +60,25 @@ class MunicipalMoney:
             batch = data.get("data", [])
             rows += batch
             total = data.get("total_fact_count", len(rows))
-            if not batch or len(rows) >= total:
-                return rows
+            if not batch or len(rows) >= total or (limit and len(rows) >= limit):
+                return rows[:limit] if limit else rows
+            page += 1
+
+    def aggregate(self, cube: str, drilldown: list[str], cut: dict | None = None,
+                  aggregates: str = "amount.sum", pagesize: int = 10_000) -> list[dict]:
+        """Babbage aggregate query: one cell per drilldown combination, summed over the rest."""
+        params = {"drilldown": "|".join(drilldown), "aggregates": aggregates, "pagesize": pagesize}
+        if cut:
+            params["cut"] = "|".join(f'{k}:"{v}"' if isinstance(v, str) else f"{k}:{v}" for k, v in cut.items())
+        cells, page = [], 1
+        while True:
+            params["page"] = page
+            data = _get(f"{self.api}/cubes/{cube}/aggregate", params)
+            batch = data.get("cells", [])
+            cells += batch
+            total = data.get("total_cell_count", len(cells))
+            if not batch or len(cells) >= total:
+                return cells
             page += 1
 
     def municipalities(self) -> list[dict]:

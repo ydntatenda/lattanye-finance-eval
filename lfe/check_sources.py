@@ -7,12 +7,9 @@ from __future__ import annotations
 
 import json
 import sys
-from collections import Counter
 
 from .common import REVIEW, load_config
 from .sources.municipal_money import MunicipalMoney
-from .sources.ocds import registry_releases, window
-from .tasks.t3_procurement import flatten_release
 
 
 def main() -> int:
@@ -25,19 +22,19 @@ def main() -> int:
         cubes = mm.cubes()
         names = [c if isinstance(c, str) else c.get("name") for c in cubes]
         lines.append(f"Municipal Money API reachable. Cubes: {', '.join(map(str, names))}")
-        for cube in ["uifwexp", "audit_opinions", "municipalities"]:
+        for cube in ["uifwexp", "audit_opinions", "municipalities", cfg["tasks"]["t3_budget"]["cube"]]:
             if cube not in names:
                 failures.append(f"Municipal Money cube missing: {cube}")
                 continue
             model = mm.model(cube)
             dims = list((model.get("dimensions") or {}).keys())
             meas = mm.measures(cube)
-            sample = mm.facts(cube, pagesize=3)[:3]
+            sample = mm.facts(cube, pagesize=3, limit=3)
             lines += ["", f"## {cube}", f"Dimensions: {dims}", f"Measures: {meas}",
                       "Sample rows:", "```", json.dumps(sample, indent=1)[:3000], "```"]
         from .common import RAW
         from .sources.municipal_money import pdf_text
-        ops = mm.facts("audit_opinions", pagesize=50)[:50]
+        ops = mm.facts("audit_opinions", pagesize=50, limit=50)
         url_key = next((k for r in ops for k in r if "url" in k.lower()), None)
         texts = [pdf_text(r[url_key], RAW / "audit_pdfs") for r in ops[:5] if url_key and r.get(url_key)]
         usable = sum(1 for t in texts if t)
@@ -50,30 +47,36 @@ def main() -> int:
         failures.append(f"Municipal Money API unusable: {e}")
 
     try:
-        if src.get("etenders_source", "registry") == "registry":
-            rels = registry_releases(src["ocds_registry_url"], src["ocds_registry_periods"][:1],
-                                     src["ocds_date_from"], src["ocds_date_to"], limit=2000)
-            lines += ["", f"eTenders data via the OCP Data Registry: {src['ocds_registry_url'].format(period=src['ocds_registry_periods'][0])}"]
+        from .build_datasets import annual_period
+        from .tasks.t3_budget import amount_type_role, pivot, usable as budget_usable
+        cube = cfg["tasks"]["t3_budget"]["cube"]
+        period = annual_period(mm, cube)
+        types = mm.aggregate(cube, ["amount_type.code", "amount_type.label"], aggregates="_count")
+        roles = {amount_type_role(c.get("amount_type.code"), c.get("amount_type.label")) for c in types}
+        years = sorted(int(c["financial_year_end.year"]) for c in
+                       mm.aggregate(cube, ["financial_year_end.year"], cut={"period_length.length": period}, aggregates="_count")
+                       if c.get("financial_year_end.year"))
+        lines += ["", f"## {cube} (t3_budget)", f"Annual period_length value: {period}",
+                  "Amount types: " + "; ".join(f"{c.get('amount_type.code')} = {c.get('amount_type.label')}" for c in types),
+                  f"Financial years with annual figures: {years}"]
+        missing = {"adjusted_budget", "audited_actual"} - roles
+        if missing:
+            failures.append(f"{cube}: no amount type recognised as {sorted(missing)}")
+        elif years:
+            y = years[-2] if len(years) > 1 else years[-1]
+            cells = mm.aggregate(cube, ["demarcation.code", "amount_type.code", "amount_type.label", "item.code", "item.label"],
+                                 cut={"financial_year_end.year": y, "period_length.length": period})
+            by_m = {}
+            for c in cells:
+                by_m.setdefault(c.get("demarcation.code"), []).append(c)
+            ok = sum(1 for mc in by_m.values() if budget_usable(pivot(mc)))
+            lines.append(f"{y}: {len(by_m)} municipalities, {ok} with 10 or more items having both an adjusted budget and an audited actual.")
+            if ok < 30:
+                failures.append(f"{cube}: only {ok} municipalities usable for {y}")
         else:
-            from datetime import date, timedelta
-            d0 = date.fromisoformat(src["ocds_date_from"])
-            failed: list[str] = []
-            rels = window(src["etenders_ocds_api"], d0, d0 + timedelta(days=6), failed)
-            if failed:
-                lines += ["", f"eTenders OCDS: {len(failed)} of the first 7 days could not be fetched: {failed}"]
-            if len(failed) == 7:
-                raise RuntimeError("every day in the first week failed at every page size")
-        rows = [r for rel in rels for r in flatten_release(rel)]
-        buyers = Counter(r["buyer_id"] for r in rows)
-        lines += ["", "## eTenders OCDS", f"Releases sampled: {len(rels)}",
-                  f"Award rows with every field the rules need: {len(rows)}",
-                  f"Buyers with 15+ usable awards in the sample: {sum(1 for n in buyers.values() if n >= 15)}",
-                  "Sample release:", "```", json.dumps(rels[:1], indent=1)[:4000], "```",
-                  "Licence: the OCP Data Registry publishes this data under PDDL; the API route falls under the eTenders portal terms."]
-        if not rows:
-            failures.append("eTenders OCDS returned releases but no award has all required fields")
+            failures.append(f"{cube}: no financial years with annual figures")
     except Exception as e:  # noqa: BLE001
-        failures.append(f"eTenders OCDS API unusable: {e}")
+        failures.append(f"t3_budget source ({cfg['tasks']['t3_budget']['cube']}) unusable: {e}")
 
     lines += ["", "## Result", *(f"- STOPPED: {f}" for f in failures)] if failures else ["", "## Result", "All sources usable."]
     REVIEW.mkdir(exist_ok=True)

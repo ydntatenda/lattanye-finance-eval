@@ -51,9 +51,9 @@ def main() -> int:
     tr_ent = {(r["task_type"], r["entity"]) for r in train}
     report["entity_overlap"] = sorted({f"{t}:{e}" for t, e in ((r["task_type"], r["entity"]) for r in held) if (t, e) in tr_ent})
     # municipalities are shared between t1 and t2, so check them across both
-    muni_train = {r["entity"] for r in train if r["task_type"] in ("t1_uifw", "t2_audit")}
+    muni_train = {r["entity"] for r in train if r["task_type"] in ("t1_uifw", "t2_audit", "t3_budget")}
     report["entity_overlap"] += sorted({f"municipality:{r['entity']}" for r in held
-                                        if r["task_type"] in ("t1_uifw", "t2_audit") and r["entity"] in muni_train})
+                                        if r["task_type"] in ("t1_uifw", "t2_audit", "t3_budget") and r["entity"] in muni_train})
 
     texts = content(train + held)
     rs = np.random.RandomState(0)

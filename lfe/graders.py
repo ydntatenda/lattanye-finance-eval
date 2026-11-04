@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from .common import parse_answer
 from .tasks.t2_audit import is_clean
+from .tasks.t3_budget import FLAG_KEYS as BUDGET_KEYS
 from .tasks.t3_procurement import FLAG_KEYS
 from .tasks.t4_payroll import ANOMALY_KEYS, digits
 
@@ -81,6 +82,10 @@ def grade_t3(pred: dict | None, gold: dict, valid_ids: set) -> dict:
     return _grade_flags(pred, gold, FLAG_KEYS, valid_ids)
 
 
+def grade_t3_budget(pred: dict | None, gold: dict, valid_ids: set) -> dict:
+    return _grade_flags(pred, gold, BUDGET_KEYS, valid_ids)
+
+
 def grade_t4(pred: dict | None, gold: dict, valid_ids: set) -> dict:
     return _grade_flags(pred, gold, ANOMALY_KEYS, valid_ids, norm=lambda x: digits(str(x)))
 
@@ -93,6 +98,8 @@ def grade(task: dict, reply_text: str) -> dict:
         return grade_t1(pred, task["answer"])
     if t == "t2_audit":
         return grade_t2(pred, task["answer"])
+    if t == "t3_budget":
+        return grade_t3_budget(pred, task["answer"], set(task["meta"]["item_codes"]))
     if t == "t3_procurement":
         return grade_t3(pred, task["answer"], set(task["meta"]["record_ids"]))
     if t == "t4_payroll":

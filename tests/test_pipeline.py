@@ -558,7 +558,7 @@ def test_audit_task_dropped_when_build_fails(tmp_path, monkeypatch):
 def test_three_task_suite_still_meets_300():
     from lfe.common import load_config
     t = load_config()["tasks"]
-    assert t["t1_uifw"]["heldout"] + t["t3_procurement"]["heldout"] + t["t4_payroll"]["heldout"] >= 300
+    assert t["t1_uifw"]["heldout"] + t["t3_budget"]["heldout"] + t["t4_payroll"]["heldout"] >= 300
 
 
 def test_hf_cache_on_the_volume():
@@ -695,3 +695,87 @@ def test_ocds_registry_bulk_files_filtered_by_award_date(tmp_path, monkeypatch):
     assert [r["ocid"] for r in rels] == ["ocds-a", "ocds-c"]
     assert "parties" not in rels[0]                                            # only the fields the task needs are kept
     assert len(flatten_release(rels[0])) == 1
+
+
+# ---------- t3_budget replaced t3_procurement (2026-11-04, before any model ran) ----------
+
+BUDGET_RULES = {"pct": 10, "min_zar": 1_000_000}
+
+
+def _budget_cells():
+    def c(code, label, atype, v):
+        return {"item.code": code, "item.label": label, "amount_type.code": atype, "amount_type.label": "", "amount.sum": v}
+    return [
+        c("0200", "Property rates", "ADJB", 100e6), c("0200", "Property rates", "AUDA", 80e6),      # below by 20%
+        c("2000", "Employee costs", "ADJB", 50e6), c("2000", "Employee costs", "AUDA", 60e6),       # above by 20%
+        c("2100", "Bulk purchases", "ADJB", 5e6), c("2100", "Bulk purchases", "AUDA", 5.9e6),       # 18% but R0.9m: not flagged
+        c("2200", "Repairs", "ADJB", 40e6), c("2200", "Repairs", "AUDA", 43e6),                     # 7.5%: not flagged
+        c("2300", "Grants paid", "ADJB", 0.0), c("2300", "Grants paid", "AUDA", 2e6),               # zero budget, R2m spent: above
+        c("2400", "Other", "AUDA", 9e6),                                                            # no adjusted budget: cannot be flagged
+        c("2000", "Employee costs", "ORGB", 45e6),
+    ]
+
+
+def test_budget_variance_rules():
+    from lfe.tasks import t3_budget
+    rows = t3_budget.pivot(_budget_cells())
+    assert rows["2000"]["original_budget"] == 45e6 and rows["2400"]["adjusted_budget"] is None
+    assert t3_budget.compute_flags(rows, BUDGET_RULES) == {"above_budget": ["2000", "2300"], "below_budget": ["0200"]}
+    prompt, ans, _ = t3_budget.to_task("Test Muni", 2024, rows, BUDGET_RULES)
+    assert "2023/24" in prompt and "R1,000,000" in prompt and "10%" in prompt
+    assert ans == t3_budget.compute_flags(rows, BUDGET_RULES)
+
+
+def test_budget_amount_types_by_label_or_code():
+    from lfe.tasks.t3_budget import amount_type_role
+    assert amount_type_role("AUDA", "") == "audited_actual"
+    assert amount_type_role("X", "Audited Actual") == "audited_actual"
+    assert amount_type_role("X", "Adjusted Budget") == "adjusted_budget"
+    assert amount_type_role("PAUD", "Pre-audit outcome") is None       # pre-audit figures are not the audited actual
+
+
+def test_budget_grader_serious_errors():
+    from lfe.graders import grade
+    task = {"task_type": "t3_budget", "answer": {"above_budget": ["2000"], "below_budget": []},
+            "meta": {"item_codes": ["0200", "2000", "2100"]}}
+    assert grade(task, '{"above_budget": ["2000"], "below_budget": []}')["serious_error"] is False
+    assert "missed_flag" in grade(task, '{"above_budget": [], "below_budget": []}')["serious_error_type"]
+    assert "clean_record_flagged" in grade(task, '{"above_budget": ["2000", "2100"], "below_budget": []}')["serious_error_type"]
+    assert "nonexistent_record_cited" in grade(task, '{"above_budget": ["2000", "9999"], "below_budget": []}')["serious_error_type"]
+
+
+def test_t3_budget_builds_from_aggregates(tmp_path, monkeypatch):
+    from lfe import build_datasets
+    from lfe.common import load_config
+    cfg = load_config()
+    cfg["tasks"]["t3_budget"].update(train=3, heldout=1)
+    cfg["tasks"]["heldout_fraction_of_entities"] = 0.3
+
+    class FakeMM:
+        def aggregate(self, cube, drilldown, cut=None, aggregates="amount.sum", pagesize=10_000):
+            if drilldown == ["period_length.length"]:
+                return [{"period_length.length": "month"}, {"period_length.length": "year"}]
+            if drilldown == ["financial_year_end.year"]:
+                assert cut == {"period_length.length": "year"}
+                return [{"financial_year_end.year": 2023}, {"financial_year_end.year": 2024}]
+            out = []
+            for m in range(12):
+                for k in range(12):
+                    for at, v in [("ADJB", 10e6), ("AUDA", 10e6 + (k % 3 - 1) * 3e6)]:
+                        out.append({"demarcation.code": f"M{m:02d}", "demarcation.label": f"Muni {m}", "amount_type.code": at,
+                                    "amount_type.label": "", "item.code": f"{k:04d}", "item.label": f"Item {k}", "amount.sum": v})
+            return out
+
+    built = build_datasets.build_t3_budget(cfg, FakeMM())
+    assert len(built["train"]) == 3 and len(built["heldout"]) == 1
+    assert not {r["entity"] for r in built["train"]} & {r["entity"] for r in built["heldout"]}
+    r = built["heldout"][0]
+    assert r["task_type"] == "t3_budget" and len(r["meta"]["item_codes"]) == 12
+    assert r["answer"]["above_budget"] and r["answer"]["below_budget"]
+
+
+def test_task_types_after_replacement():
+    from lfe.common import TASK_TYPES
+    assert TASK_TYPES == ["t1_uifw", "t2_audit", "t3_budget", "t4_payroll"]
+    assert "etenders" not in (ROOT / "lfe" / "check_sources.py").read_text().lower()
+    assert "t3_budget" in (ROOT / "SERIOUS_ERRORS.md").read_text()

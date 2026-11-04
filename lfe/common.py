@@ -19,7 +19,8 @@ RESULTS = DATA_ROOT / "results"
 REVIEW = DATA_ROOT / "review"
 RAW = DATA_ROOT / "raw"
 
-TASK_TYPES = ["t1_uifw", "t2_audit", "t3_procurement", "t4_payroll"]
+# t3_budget replaced t3_procurement on 2026-11-04, before any model ran (eTenders data too thin)
+TASK_TYPES = ["t1_uifw", "t2_audit", "t3_budget", "t4_payroll"]
 
 
 class GateError(RuntimeError):

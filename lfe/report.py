@@ -253,8 +253,9 @@ def main(argv=None) -> int:
            "## Limitations", "",
            "- t4_payroll is entirely synthetic. Held-out payrolls use different generator settings from training, "
            "but the task still measures rule application on generated data, not detection of real payroll fraud.",
-           "- t3_procurement labels are three stated rules applied to real award records. A flag means the record meets "
-           "a rule, not that wrongdoing is proven.",
+           "- t3_budget labels are two stated variance rules applied to published budget and audited figures. A flag "
+           "means the item meets a rule, not that anything was wrong. It replaced a procurement task before any model "
+           "ran, because the eTenders data had too few usable award records.",
            "- t2_audit removes the Opinion and Basis for opinion sections and masks outcome words in the rest, but the "
            "findings that remain still correlate with the outcome by design. Where an outcome class is defined by a "
            "section's presence (for example emphasis of matter items), that section's heading is a direct cue.",

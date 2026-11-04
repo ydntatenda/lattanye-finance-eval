@@ -26,6 +26,7 @@ sources:
   etenders_ocds_api: "https://ocds-api.etenders.gov.za/api/OCDSReleases"
   # The eTenders API returned HTTP 500 on almost every request on 2026-11-04 (before any data
   # was built), so the same publisher's data comes from the OCP Data Registry bulk files.
+  # eTenders is no longer used (see tasks.t3_budget); these settings only serve the old t3_procurement code
   etenders_source: registry           # registry or api
   ocds_registry_url: "https://data.open-contracting.org/en/publication/143/download?name={period}.jsonl.gz"
   ocds_registry_periods: [2023, 2024, 2025, 2026]   # awards dated in the window below are kept
@@ -34,10 +35,14 @@ sources:
 
 tasks:
   # held-out targets are minimums; the run stops if a type falls short
-  # held-out of 100 for t1, t3 and t4 keeps the suite at 300 or more even if t2 is dropped
+  # held-out of 100 for t1, t3_budget and t4 keeps the suite at 300 or more even if t2 is dropped
   t1_uifw:        {train: 1200, heldout: 100}
   t2_audit:       {train: 600,  heldout: 80}
-  t3_procurement: {train: 800,  heldout: 100}
+  t3_budget:      {train: 800,  heldout: 100, cube: incexp_v2, rules: {pct: 10, min_zar: 1000000}}
+  # t3_procurement (eTenders) replaced by t3_budget on 2026-11-04, before any model ran:
+  # the eTenders API returned HTTP 500 on almost every request and the OCP Data Registry copy
+  # had about 330 usable award records for 2023, against roughly 40,000 needed.
+  t3_procurement: {train: 800,  heldout: 100}   # not built; kept so the old code still loads
   t4_payroll:     {train: 1200, heldout: 100}
   # Pre-registered before any model runs: if t2_audit yields fewer than this many held-out
   # reports (or cannot be built at all), it is dropped from training and evaluation, and the
