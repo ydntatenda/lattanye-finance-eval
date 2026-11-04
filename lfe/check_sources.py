@@ -63,16 +63,32 @@ def main() -> int:
         if missing:
             failures.append(f"{cube}: no amount type recognised as {sorted(missing)}")
         elif years:
-            y = years[-2] if len(years) > 1 else years[-1]
+            # which municipalities publish each amount type in each year (a light count query per year)
+            best, best_both = None, -1
+            lines += ["", "| Year | Municipalities with ADJB | with AUDA | with both |", "|---|---|---|---|"]
+            for y in years:
+                cnt = mm.aggregate(cube, ["demarcation.code", "amount_type.code", "amount_type.label"],
+                                   cut={"financial_year_end.year": y, "period_length.length": period}, aggregates="_count")
+                has = {"adjusted_budget": set(), "audited_actual": set()}
+                for c in cnt:
+                    role = amount_type_role(c.get("amount_type.code"), c.get("amount_type.label"))
+                    if role in has:
+                        has[role].add(c.get("demarcation.code"))
+                both = has["adjusted_budget"] & has["audited_actual"]
+                lines.append(f"| {y} | {len(has['adjusted_budget'])} | {len(has['audited_actual'])} | {len(both)} |")
+                if len(both) > best_both:
+                    best, best_both = y, len(both)
+            y = best
             cells = mm.aggregate(cube, ["demarcation.code", "amount_type.code", "amount_type.label", "item.code", "item.label"],
                                  cut={"financial_year_end.year": y, "period_length.length": period})
             by_m = {}
             for c in cells:
                 by_m.setdefault(c.get("demarcation.code"), []).append(c)
             ok = sum(1 for mc in by_m.values() if budget_usable(pivot(mc)))
-            lines.append(f"{y}: {len(by_m)} municipalities, {ok} with 10 or more items having both an adjusted budget and an audited actual.")
+            lines.append(f"\nBest year {y}: {len(by_m)} municipalities, {ok} with 10 or more items having both an "
+                         "adjusted budget and an audited actual.")
             if ok < 30:
-                failures.append(f"{cube}: only {ok} municipalities usable for {y}")
+                failures.append(f"{cube}: only {ok} municipalities usable in the best year ({y})")
         else:
             failures.append(f"{cube}: no financial years with annual figures")
     except Exception as e:  # noqa: BLE001
