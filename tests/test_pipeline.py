@@ -638,3 +638,37 @@ def test_skip_frontier_mode_and_run_frontier_script():
     assert "build_datasets" not in f and "train_lora" not in f
     for script in ["run_all.sh", "run_frontier.sh"]:
         assert subprocess.run(["bash", "-n", str(ROOT / script)]).returncode == 0
+
+
+# ---------- eTenders OCDS returns HTTP 500 for large requests ----------
+
+def test_ocds_splits_failing_windows_and_records_failed_days(tmp_path, monkeypatch):
+    from datetime import date
+    from lfe.sources import ocds
+    monkeypatch.setattr(ocds, "RAW", tmp_path)
+    monkeypatch.setattr(ocds.time, "sleep", lambda s: None)
+    calls = []
+
+    def fake_get(api, params):
+        calls.append(params)
+        a, b, size = params["dateFrom"], params["dateTo"], params["PageSize"]
+        if a != b:
+            raise ocds.RequestFailed("500")            # any multi-day window fails
+        if a == "2024-01-03":
+            raise ocds.RequestFailed("500")            # this day fails at every size
+        if a == "2024-01-05" and size > 50:
+            raise ocds.RequestFailed("500")            # this day works only with small pages
+        return [{"ocid": f"{a}-{size}"}]
+
+    monkeypatch.setattr(ocds, "_get", fake_get)
+    failed = []
+    rels = ocds.window("api", date(2024, 1, 1), date(2024, 1, 7), failed)
+    assert failed == ["2024-01-03"]
+    assert len(rels) == 6 and {"ocid": "2024-01-05-50"} in rels
+    # too many failed days stops the build instead of quietly shrinking the dataset
+    monkeypatch.setattr(ocds, "MAX_FAILED_DAY_SHARE", 0.0)
+    import pytest
+    from lfe.common import GateError
+    with pytest.raises(GateError):
+        ocds.releases("api", "2024-01-01", "2024-01-07")
+    assert json.loads((tmp_path / "ocds" / "failed_days.json").read_text())["failed"] == ["2024-01-03"]

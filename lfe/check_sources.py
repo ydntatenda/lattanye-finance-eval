@@ -11,7 +11,7 @@ from collections import Counter
 
 from .common import REVIEW, load_config
 from .sources.municipal_money import MunicipalMoney
-from .sources.ocds import _page
+from .sources.ocds import window
 from .tasks.t3_procurement import flatten_release
 
 
@@ -50,12 +50,19 @@ def main() -> int:
         failures.append(f"Municipal Money API unusable: {e}")
 
     try:
-        rels = _page(src["etenders_ocds_api"], src["ocds_date_from"], src["ocds_date_from"][:8] + "28", 1)
+        from datetime import date, timedelta
+        d0 = date.fromisoformat(src["ocds_date_from"])
+        failed: list[str] = []
+        rels = window(src["etenders_ocds_api"], d0, d0 + timedelta(days=6), failed)
+        if failed:
+            lines += ["", f"eTenders OCDS: {len(failed)} of the first 7 days could not be fetched: {failed}"]
+        if len(failed) == 7:
+            raise RuntimeError("every day in the first week failed at every page size")
         rows = [r for rel in rels for r in flatten_release(rel)]
         buyers = Counter(r["buyer_id"] for r in rows)
-        lines += ["", "## eTenders OCDS", f"Releases in first page: {len(rels)}",
+        lines += ["", "## eTenders OCDS", f"Releases in the first week: {len(rels)}",
                   f"Award rows with every field the rules need: {len(rows)}",
-                  f"Buyers with 15+ usable awards on this page: {sum(1 for n in buyers.values() if n >= 15)}",
+                  f"Buyers with 15+ usable awards in the first week: {sum(1 for n in buyers.values() if n >= 15)}",
                   "Sample release:", "```", json.dumps(rels[:1], indent=1)[:4000], "```",
                   "Licence: check the eTenders portal terms; OCDS publications are normally open data."]
         if not rows:

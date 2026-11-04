@@ -263,6 +263,12 @@ def write_readme(counts: dict) -> None:
         d = json.loads(dp.read_text())
         lines += ["", f"Pre-registered rule ({d['rule']}): t2_audit {d['t2_audit']} with {d['t2_heldout_reports']} "
                   f"held-out reports." + (f" Build error: {d['t2_build_error']}" if d.get("t2_build_error") else "")]
+    fp = RAW / "ocds" / "failed_days.json"
+    if fp.exists():
+        f = json.loads(fp.read_text())
+        lines += ["", f"eTenders OCDS: {len(f['failed'])} of {f['days']} days could not be fetched after splitting "
+                  "the request down to one day and 50 records a page; those days are missing from t3_procurement."
+                  + (f" Days: {', '.join(f['failed'])}" if f["failed"] else "")]
     DATASETS.mkdir(exist_ok=True)
     (DATASETS / "README.md").write_text("\n".join(lines) + "\n")
 
