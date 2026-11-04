@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -115,7 +116,8 @@ def main(argv=None) -> int:
                              capture_output=True, text=True).stdout.strip())
     try:
         remote = subprocess.check_output(["git", "remote", "get-url", "origin"], cwd=ROOT, text=True).strip()
-        print(f"git remote: {remote}")
+        # never print credentials embedded in the remote URL (logs are committed)
+        print(f"git remote: {re.sub(r'//[^/@]+@', '//', remote)}")
     except Exception:  # noqa: BLE001
         problems.append("no git remote 'origin'; results could not be pushed after each phase")
 

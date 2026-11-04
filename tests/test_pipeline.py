@@ -779,3 +779,10 @@ def test_task_types_after_replacement():
     assert TASK_TYPES == ["t1_uifw", "t2_audit", "t3_budget", "t4_payroll"]
     assert "etenders" not in (ROOT / "lfe" / "check_sources.py").read_text().lower()
     assert "t3_budget" in (ROOT / "SERIOUS_ERRORS.md").read_text()
+
+
+def test_verify_never_prints_token_in_remote():
+    import re
+    s = (ROOT / "lfe" / "verify.py").read_text()
+    assert "re.sub(r'//[^/@]+@', '//', remote)" in s
+    assert re.sub(r'//[^/@]+@', '//', "https://x-access-token:github_pat_ABC@github.com/o/r.git") == "https://github.com/o/r.git"
