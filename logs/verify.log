@@ -1,0 +1,12 @@
+free disk where the repo lives: 159 GB
+GPU recorded for cost figures: H100 SXM 80GB at $3.99/hour
+NVIDIA H100 80GB HBM3, 81559 MiB
+git remote: https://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@github.com/ydntatenda/lattanye-finance-eval.git
+installed: transformers 5.22.1, vllm 0.33.0, peft 0.21.2, trl 1.17.1
+model type qwen3_5, architectures ['Qwen3_5ForConditionalGeneration']
+W1104 12:51:00.474000 3236 torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1104 12:51:00.475000 3236 torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1104 12:51:00.475000 3236 torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+Hugging Face user: ydntatenda
+LFE_SKIP_FRONTIER=1: OpenAI checks skipped; run run_frontier.sh once the key is set
+verify: all checks passed
