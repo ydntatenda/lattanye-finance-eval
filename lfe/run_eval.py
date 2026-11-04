@@ -20,6 +20,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -241,6 +242,20 @@ def main(argv=None) -> int:
             w.writeheader()
         for run, tasks in plan:
             replies = b.run(tasks, shots)
+            # an API failure (rate limit, server error) is not a model answer: retry those tasks, and if any
+            # still fail, write nothing for this run and stop, so no API error is ever scored as a wrong answer
+            for _ in range(3):
+                failed = [r["task_id"] for r in replies if r.get("error")]
+                if not failed:
+                    break
+                print(f"{name} {run}: {len(failed)} API errors, retrying them after a pause")
+                time.sleep(60)
+                again = {r["task_id"]: r for r in b.run([by_id[i] for i in failed], shots)}
+                replies = [again.get(r["task_id"], r) for r in replies]
+            failed = [r for r in replies if r.get("error")]
+            if failed:
+                raise GateError(f"{len(failed)} API errors in {name} {run} after retries (first: {failed[0]['error'][:120]}). "
+                                "Nothing was written for this run; rerun to resume.")
             write_jsonl(out / "replies" / f"{name}_{run}.jsonl", replies)
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             for rep in replies:

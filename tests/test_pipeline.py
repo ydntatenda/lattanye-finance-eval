@@ -447,7 +447,7 @@ def test_config_values(monkeypatch):
     f, g = cfg["models"]["frontier"], cfg["models"]["gpu"]
     assert (f["usd_per_1m_input_tokens"], f["usd_per_1m_output_tokens"]) == (5, 30)
     assert (g["type"], g["usd_per_hour"]) == ("H100 SXM 80GB", 4.014)
-    assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora"
+    assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora-v2"
     assert cfg["eval"]["frontier_reasoning_effort"] == "medium"
     assert cfg["budget"]["max_openai_usd"] == 250
 
@@ -815,3 +815,116 @@ def test_report_reprices_qwen_rows_at_the_billed_gpu_price():
     reprice_gpu(rows, 4.014)
     assert abs(rows[0]["cost_usd"] - 0.676 * 4.014 / 3600) < 1e-12
     assert rows[1]["cost_usd"] == 0.02
+
+
+
+# ---------- v2: worked answers, format variety, fresh split, dev set ----------
+
+def test_v2_config_is_a_fresh_draw():
+    from lfe.common import SPLIT_SALT, load_config
+    cfg = load_config()
+    assert cfg["seed"] != 1234 and SPLIT_SALT == "lfe-split-v2" and cfg["experiment"]["worked_answers"]
+    tr, he = cfg["payroll_generator"]["train"], cfg["payroll_generator"]["heldout"]
+    for k in ("id_format", "account_format", "date_format"):
+        assert isinstance(tr[k], list) and he[k] not in tr[k]      # held-out formats never seen in training
+    assert "t2_audit" not in cfg["tasks"]["build"]
+
+
+def test_budget_work_lines_agree_with_labels():
+    from lfe.tasks import t3_budget
+    rows = t3_budget.pivot(_budget_cells())
+    prompt, ans, _, work = t3_budget.to_task("Test Muni", 2024, rows, BUDGET_RULES, with_work=True)
+    said = {k: sorted(l.split(":")[0] for l in work.splitlines() if l.endswith(f"; {k}.")) for k in t3_budget.FLAG_KEYS}
+    assert said == ans
+    assert '"work": "...", "above_budget"' in prompt
+
+
+def test_payroll_work_lines_agree_with_labels():
+    import re
+    settings = {**HELD, "id_format": "dotted", "account_format": "dotted", "date_format": "long"}
+    for i in range(30):
+        c = t4_payroll.generate(7, i, settings)
+        p, ans, _, work = t4_payroll.to_task(c, with_work=True)
+        flagged = sorted(l.split()[0] for l in work.splitlines() if l.endswith(": flag."))
+        assert flagged == ans["paid_after_termination"]
+        for pn in ans["ghost_employees"]:
+            assert pn in work.splitlines()[1]
+        assert "." in c["payroll_csv"].splitlines()[1]                 # dotted formats really used
+        assert re.search(r"\d{1,2} [A-Z][a-z]+ \d{4}", c["payroll_csv"])  # long dates really used
+        assert not re.search(r"\d{6}\.\d{4}\.\d{3}", work)              # work shows digits only
+
+
+def test_payroll_training_formats_vary():
+    from lfe.common import load_config
+    tr = load_config()["payroll_generator"]["train"]
+    seen = {t4_payroll.generate(5, i, tr)["formats"]["date"] for i in range(40)}
+    assert seen == set(tr["date_format"])
+
+
+def test_target_puts_work_first():
+    from lfe.build_datasets import record
+    r = record("t3_budget", "train", "M1", 0, "p", {"above_budget": ["1"], "below_budget": []}, "why", work="1: ...")
+    assert list(json.loads(r["target"]))[:2] == ["work", "above_budget"]
+    r = record("t3_budget", "train", "M1", 0, "p", {"above_budget": []}, "why")
+    assert "work" not in json.loads(r["target"])
+
+
+def test_dev_split_takes_training_entities_only():
+    from lfe import build_datasets
+    from lfe.common import load_config
+    cfg = load_config()
+    mk = lambda split, e: {"task_id": f"t1_uifw-{split}-{e}", "task_type": "t1_uifw", "entity": e, "split": split}
+    built = {"t1_uifw": {"train": [mk("train", f"M{i}") for i in range(200)], "heldout": [mk("heldout", "H1")]}}
+    dev = build_datasets.split_dev(cfg, built)
+    assert 5 < len(dev) < 40
+    assert not {r["entity"] for r in dev} & {r["entity"] for r in built["t1_uifw"]["train"]}
+    assert all("-dev-" in r["task_id"] for r in dev) and built["t1_uifw"]["heldout"] == [mk("heldout", "H1")]
+
+
+
+def test_parse_answer_accepts_newlines_inside_work():
+    from lfe.common import parse_answer
+    assert parse_answer('{"work": "0200: a\nb", "above_budget": ["0200"]}')["above_budget"] == ["0200"]
+
+
+def test_api_errors_are_retried_and_never_scored(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("LFE_DATA_ROOT", str(tmp_path))
+    from lfe import common
+    importlib.reload(common)
+    from lfe import run_eval
+    importlib.reload(run_eval)
+    from lfe.build_datasets import record
+    from lfe.common import write_jsonl
+    ds = tmp_path / "datasets"
+    write_jsonl(ds / "heldout.jsonl", [record("t1_uifw", "heldout", f"M{i}", i, "q", {"value": 1.0}, "r") for i in range(4)])
+    calls = {"n": 0}
+
+    class Flaky:
+        def run(self, tasks, shots=None):
+            calls["n"] += 1
+            return [{"task_id": t["task_id"], "text": '{"value": 1}', "input_tokens": 1, "output_tokens": 1,
+                     "latency_s": 0.1, "latency_note": "per request", "cost_usd": 0.0, "finish_reason": "stop",
+                     "error": "Error code: 429 - Rate limit" if calls["n"] == 1 and t["task_id"].endswith("0") else ""}
+                    for t in tasks]
+
+    monkeypatch.setattr(run_eval, "backend", lambda *a, **k: (Flaky(), "gpt-5.5"))
+    monkeypatch.setattr(run_eval.time, "sleep", lambda s: None)
+    monkeypatch.setattr(run_eval, "fewshot_examples", lambda cfg: None)
+    assert run_eval.main(["--model", "frontier"]) == 0
+    import csv as _csv
+    rows = list(_csv.DictReader(open(tmp_path / "results" / "runs" / "gpt-5.5-zeroshot.csv")))
+    assert rows and all(r["error"] == "" and r["score"] == "1.0" for r in rows)
+
+    class Broken(Flaky):
+        def run(self, tasks, shots=None):
+            return [{**r, "error": "Error code: 429"} for r in super().run(tasks, shots)]
+    monkeypatch.setattr(run_eval, "backend", lambda *a, **k: (Broken(), "gpt-5.5"))
+    import pytest
+    from lfe.common import GateError
+    with pytest.raises(GateError):
+        run_eval.main(["--model", "frontier_fewshot"])
+    assert not (tmp_path / "results" / "runs" / "gpt-5.5-3shot.csv").read_text().strip().splitlines()[1:]
+    monkeypatch.delenv("LFE_DATA_ROOT")
+    importlib.reload(common)
+    importlib.reload(run_eval)

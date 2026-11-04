@@ -62,12 +62,48 @@ def compute_flags(rows: dict[str, dict], rules: dict) -> dict:
     return {k: sorted(v) for k, v in out.items()}
 
 
+def work_lines(rows: dict[str, dict], rules: dict) -> str:
+    """Each row's check written out, computed by code from the same rules as the labels."""
+    pct, floor = rules["pct"], rules["min_zar"]
+    out = []
+    for code in sorted(rows):
+        r = rows[code]
+        adj, act = r["adjusted_budget"], r["audited_actual"]
+        if adj is None or act is None:
+            out.append(f"{code}: adjusted budget or audited actual missing, not checked.")
+            continue
+        d = act - adj
+        share = f"{100 * d / abs(adj):+.2f}% of adjusted" if adj else "adjusted budget is 0"
+        if abs(d) < floor:
+            verdict = f"difference under R{floor:,.0f}"
+        elif d > pct / 100 * abs(adj):
+            verdict = "above_budget"
+        elif d < -pct / 100 * abs(adj):
+            verdict = "below_budget"
+        else:
+            verdict = f"within {pct}%"
+        out.append(f"{code}: {act:.2f} - {adj:.2f} = {d:.2f}; {share}; {verdict}.")
+    return "\n".join(out)
+
+
 def usable(rows: dict[str, dict], min_items: int = 10) -> bool:
     both = sum(1 for r in rows.values() if r["adjusted_budget"] is not None and r["audited_actual"] is not None)
     return both >= min_items
 
 
-def instructions(rules: dict) -> str:
+WORK_SPEC = ('Before the flags, write your check of every row in "work", one line per row: audited actual minus '
+             "adjusted budget, that difference as a percentage of the absolute adjusted budget, and the verdict.")
+
+
+def instructions(rules: dict, with_work: bool = False) -> str:
+    text = _instructions(rules)
+    if not with_work:
+        return text
+    return text.replace(
+        "Reply with only a JSON object:\n{", f"{WORK_SPEC}\n\nReply with only a JSON object:\n{{\"work\": \"...\", ")
+
+
+def _instructions(rules: dict) -> str:
     floor = f"R{rules['min_zar']:,.0f}"
     return f"""You are reviewing a South African municipality's statement of financial performance for one financial year, from National Treasury's Municipal Money data.
 Each row is a line item with its original budget, adjusted budget and audited actual, in rand. Municipal financial years run July to June.
@@ -85,7 +121,7 @@ def fmt(v):
     return "" if v is None else f"{v:.2f}"
 
 
-def to_task(muni_label: str, year_end: int, rows: dict[str, dict], rules: dict) -> tuple[str, dict, str]:
+def to_task(muni_label: str, year_end: int, rows: dict[str, dict], rules: dict, with_work: bool = False):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLS)
     w.writeheader()
@@ -93,11 +129,13 @@ def to_task(muni_label: str, year_end: int, rows: dict[str, dict], rules: dict) 
         r = rows[code]
         w.writerow({**r, **{k: fmt(r[k]) for k in COLS[2:]}})
     fy = f"{year_end - 1}/{str(year_end)[-2:]}"
-    prompt = (f"{instructions(rules)}\n\nMunicipality: {muni_label}\nFinancial year: {fy}\n\n"
+    prompt = (f"{instructions(rules, with_work)}\n\nMunicipality: {muni_label}\nFinancial year: {fy}\n\n"
               f"Statement of financial performance:\n{buf.getvalue()}")
     flags = compute_flags(rows, rules)
     n = {k: len(v) for k, v in flags.items()}
     reason = ("No item meets either rule." if not any(n.values()) else
               f"{n['above_budget']} item(s) above and {n['below_budget']} item(s) below the adjusted budget by more than "
               f"{rules['pct']}% and at least R{rules['min_zar']:,.0f}.")
+    if with_work:
+        return prompt, flags, reason, work_lines(rows, rules)
     return prompt, flags, reason

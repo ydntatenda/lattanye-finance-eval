@@ -45,18 +45,24 @@ def make_id(r: random.Random) -> str:
     return s + luhn_check_digit(s)
 
 
+ID_SEP = {"spaced": " ", "dashed": "-", "dotted": "."}
+DATE_FMT = {"iso": "%Y-%m-%d", "dmy": "%d/%m/%Y", "ymd_slash": "%Y/%m/%d", "dmy_dash": "%d-%m-%Y", "long": "%d %B %Y"}
+
+
 def fmt_id(raw: str, style: str) -> str:
-    return f"{raw[:6]} {raw[6:10]} {raw[10:]}" if style == "spaced" else raw
+    sep = ID_SEP.get(style)
+    return f"{raw[:6]}{sep}{raw[6:10]}{sep}{raw[10:]}" if sep else raw
 
 
 def fmt_acct(raw: str, style: str) -> str:
-    return f"{raw[:3]}-{raw[3:6]}-{raw[6:]}" if style == "dashed" else raw
+    sep = ID_SEP.get(style)
+    return f"{raw[:3]}{sep}{raw[3:6]}{sep}{raw[6:]}" if sep else raw
 
 
 def fmt_date(d: date | None, style: str) -> str:
     if d is None:
         return ""
-    return d.strftime("%d/%m/%Y") if style == "dmy" else d.isoformat()
+    return d.strftime(DATE_FMT.get(style, "%Y-%m-%d"))
 
 
 def digits(s: str) -> str:
@@ -122,7 +128,9 @@ def generate(seed: int, index: int, settings: dict) -> dict:
     hr = [p for p in people if p["in_hr"]]
     labels = compute_labels(hr, payroll, pay_month_end)
 
-    ids, accts, dates = settings["id_format"], settings["account_format"], settings["date_format"]
+    # a list of formats means one is drawn per payroll (training variety); a string is fixed
+    pick = lambda v: r.choice(v) if isinstance(v, list) else v
+    ids, accts, dates = pick(settings["id_format"]), pick(settings["account_format"]), pick(settings["date_format"])
     hr_cols = ["persal_no", "id_number", "name", "department", "appointment_date", "termination_date"]
     pay_cols = ["persal_no", "id_number", "name", "bank", "account_number", "gross_pay", "pay_period_end"]
     if settings.get("shuffle_columns"):
@@ -147,7 +155,42 @@ def generate(seed: int, index: int, settings: dict) -> dict:
         "payroll_csv": to_csv(pay_rows, pay_cols),
         "labels": labels,
         "n_employees": len(payroll),
+        "work": work_lines(hr, payroll, pay_month_end, labels),
+        "formats": {"id": ids, "account": accts, "date": dates},
     }
+
+
+def work_lines(hr: list[dict], payroll: list[dict], pay_month_end: date, labels: dict) -> str:
+    """The checks written out, computed by code from the same rules as the labels.
+    IDs and accounts are shown as digits only and dates in ISO form."""
+    hr_by = {p["persal_no"]: p for p in hr}
+    paid = {p["persal_no"] for p in payroll}
+    start = pay_month_end.replace(day=1)
+    out = [f"Pay period {start.isoformat()} to {pay_month_end.isoformat()}; {len(payroll)} paid, {len(hr)} on the HR register."]
+    ghosts = labels["ghost_employees"]
+    out.append("Paid but not on the HR register: " + (", ".join(ghosts) if ghosts else "none") + ".")
+    by_id: dict[str, list[str]] = {}
+    for p in payroll:
+        by_id.setdefault(p["id_raw"], []).append(p["persal_no"])
+    dup = [f"{i} paid to {', '.join(sorted(g))}" for i, g in sorted(by_id.items()) if len(g) > 1]
+    out.append("ID numbers (digits only) paid to more than one PERSAL number: " + ("; ".join(dup) if dup else "none") + ".")
+    by_acct: dict[str, list[dict]] = {}
+    for p in payroll:
+        by_acct.setdefault(p["acct_raw"], []).append(p)
+    acc = [f"{a} receives pay for {len({q['id_raw'] for q in ps})} ID numbers via {', '.join(sorted(q['persal_no'] for q in ps))}"
+           for a, ps in sorted(by_acct.items()) if len({q["id_raw"] for q in ps}) > 1]
+    out.append("Accounts (digits only) paid for more than one ID number: " + ("; ".join(acc) if acc else "none") + ".")
+    terms = sorted((p for p in hr if p["terminated"] is not None), key=lambda p: p["persal_no"])
+    if not terms:
+        out.append("HR register terminations: none.")
+    for p in terms:
+        before = p["terminated"] < start
+        was_paid = p["persal_no"] in paid
+        verdict = "flag" if before and was_paid else ("not paid" if not was_paid else "not before the period")
+        out.append(f"{p['persal_no']} terminated {p['terminated'].isoformat()} "
+                   f"({'before' if before else 'not before'} {start.isoformat()}), "
+                   f"{'paid' if was_paid else 'not paid'} this period: {verdict}.")
+    return "\n".join(out)
 
 
 def compute_labels(hr: list[dict], payroll: list[dict], pay_month_end: date) -> dict:
@@ -185,7 +228,7 @@ def to_csv(rows: list[dict], cols: list[str]) -> str:
 
 
 INSTRUCTIONS = """You are reviewing a provincial department's payroll for one pay period.
-You are given the HR register and the payroll run. ID numbers and account numbers may be formatted with spaces or dashes; compare digits only.
+You are given the HR register and the payroll run. ID numbers and account numbers may contain separators such as spaces, dashes or other punctuation; compare digits only. Dates may be written in different formats.
 
 Flag every PERSAL number that meets each rule:
 - ghost_employees: paid in the payroll run but not on the HR register.
@@ -198,8 +241,20 @@ Reply with only a JSON object:
 Use empty lists where nothing applies."""
 
 
-def to_task(case: dict) -> tuple[str, dict, str]:
-    prompt = (f"{INSTRUCTIONS}\n\nDepartment: {case['department']}\nPay period end: {case['pay_period_end']}\n\n"
+WORK_SPEC = ('Before the flags, write your checks in "work": list the PERSAL numbers paid but not on the HR register; '
+             "the ID numbers (digits only) paid to more than one PERSAL number; the accounts (digits only) paid for more "
+             "than one ID number; and every termination on the HR register with its date in YYYY-MM-DD form, whether it "
+             "falls before the start of the pay period, and whether that person was paid.")
+
+
+def instructions(with_work: bool = False) -> str:
+    if not with_work:
+        return INSTRUCTIONS
+    return INSTRUCTIONS.replace("Reply with only a JSON object:\n{", f"{WORK_SPEC}\n\nReply with only a JSON object:\n{{\"work\": \"...\", ")
+
+
+def to_task(case: dict, with_work: bool = False):
+    prompt = (f"{instructions(with_work)}\n\nDepartment: {case['department']}\nPay period end: {case['pay_period_end']}\n\n"
               f"HR register:\n{case['hr_csv']}\nPayroll run:\n{case['payroll_csv']}")
     lab = case["labels"]
     counts = {k: len(v) for k, v in lab.items()}
@@ -208,4 +263,6 @@ def to_task(case: dict) -> tuple[str, dict, str]:
     else:
         parts = [f"{counts[k]} {k.replace('_', ' ')}" for k in ANOMALY_KEYS if counts[k]]
         reason = "Flagged by rule: " + ", ".join(parts) + "."
+    if with_work:
+        return prompt, lab, reason, case["work"]
     return prompt, lab, reason

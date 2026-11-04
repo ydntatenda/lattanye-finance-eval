@@ -69,9 +69,14 @@ def stable_hash(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-def entity_in_heldout(entity: str, fraction: float, salt: str = "lfe-split") -> bool:
-    """Deterministic entity-level split: the same entity always lands on the same side."""
-    h = int(stable_hash(f"{salt}:{entity}")[:8], 16)
+SPLIT_SALT = os.environ.get("LFE_SPLIT_SALT") or (yaml.safe_load(open(ROOT / "config.yaml")).get("split_salt") or "lfe-split")
+
+
+def entity_in_heldout(entity: str, fraction: float, salt: str | None = None) -> bool:
+    """Deterministic entity-level split: the same entity always lands on the same side.
+    The salt comes from config.yaml (split_salt); v1 used "lfe-split", v2 a new salt, so v2's
+    test municipalities are a fresh draw."""
+    h = int(stable_hash(f"{salt or SPLIT_SALT}:{entity}")[:8], 16)
     return (h % 10_000) / 10_000 < fraction
 
 
@@ -89,7 +94,8 @@ def parse_answer(text: str) -> dict | None:
     text = THINK_RE.sub("", text).strip()
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
     try:
-        obj = json.loads(text)
+        # strict=False accepts literal newlines inside strings, which long "work" fields often contain
+        obj = json.loads(text, strict=False)
         return obj if isinstance(obj, dict) else None
     except json.JSONDecodeError:
         pass
@@ -103,7 +109,7 @@ def parse_answer(text: str) -> dict | None:
                 depth -= 1
                 if depth == 0:
                     try:
-                        obj = json.loads(text[start : i + 1])
+                        obj = json.loads(text[start : i + 1], strict=False)
                         return obj if isinstance(obj, dict) else None
                     except json.JSONDecodeError:
                         break

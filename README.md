@@ -4,6 +4,9 @@ Post-trains Qwen3.5-4B with a LoRA adapter on four South African public-finance 
 then compares base Qwen3.5-4B, the adapted model and GPT-5.5 (zero-shot and 3-shot) on a
 held-out suite. Every number in the report comes from `results/results.csv`.
 
+**Current version: v2** (see `PLAN_V2.md`, fixed before any v2 model ran). v1's results,
+data and logs are in `v1/`, with one correction in `v1/results/CORRECTION.md`.
+
 This is a new experiment on public data. It is not a reproduction of Lattanye's May 2026
 research, which used different data and methods.
 

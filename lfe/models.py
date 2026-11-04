@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import time
 
 from .common import RESULTS, GateError, rng
@@ -74,6 +75,10 @@ class VLLMBackend:
         } for t, o in zip(tasks, outs)]
 
 
+API_ATTEMPTS = 8
+API_CONCURRENCY = 4
+
+
 class OpenAIBackend:
     def __init__(self, cfg: dict):
         from openai import AsyncOpenAI
@@ -109,7 +114,7 @@ class OpenAIBackend:
                   "reasoning_effort": self.reasoning_effort, "response_format": {"type": "json_object"}}
             if self.temperature_supported:
                 kw["temperature"] = self.cfg["eval"]["temperature"]
-            for attempt in range(6):
+            for attempt in range(API_ATTEMPTS):
                 t0 = time.time()
                 try:
                     r = await self.client.chat.completions.create(**kw)
@@ -129,11 +134,13 @@ class OpenAIBackend:
                         self.temperature_supported = False
                         kw.pop("temperature")
                         continue
-                    if attempt == 5:
+                    if attempt == API_ATTEMPTS - 1:
                         return {"task_id": task["task_id"], "text": "", "input_tokens": 0, "output_tokens": 0,
                                 "latency_s": 0.0, "latency_note": "", "cost_usd": 0.0, "error": msg[:300],
                                 "finish_reason": "error"}
-                    await asyncio.sleep(2 ** attempt)
+                    # rate limits (429) and server errors get a longer wait than other failures
+                    wait = min(90, 5 * 2 ** attempt) if ("429" in msg or "Rate limit" in msg or "50" in msg[:20]) else 2 ** attempt
+                    await asyncio.sleep(wait + random.random())
 
     def run(self, tasks: list[dict], fewshot: dict[str, list[dict]] | None = None) -> list[dict]:
         shots_chars = 0
@@ -142,7 +149,7 @@ class OpenAIBackend:
         self.check_budget(tasks, shots_chars)
 
         async def go():
-            sem = asyncio.Semaphore(8)
+            sem = asyncio.Semaphore(API_CONCURRENCY)
             jobs = []
             for t in tasks:
                 msgs = with_fewshot(t, fewshot[t["task_type"]]) if fewshot else t["messages"]

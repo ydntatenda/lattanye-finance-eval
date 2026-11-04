@@ -19,7 +19,7 @@ from .tasks import t1_uifw, t2_audit, t3_budget, t3_procurement, t4_payroll
 SYSTEM = "You are a careful public finance analyst. Reply with only a JSON object."
 
 
-def record(task_type, split, entity, idx, prompt, answer, reason, meta=None) -> dict:
+def record(task_type, split, entity, idx, prompt, answer, reason, meta=None, work=None) -> dict:
     return {
         "task_id": f"{task_type}-{split}-{idx:05d}",
         "task_type": task_type,
@@ -27,9 +27,14 @@ def record(task_type, split, entity, idx, prompt, answer, reason, meta=None) -> 
         "entity": entity,
         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
         "answer": answer,
-        "target": json.dumps({**answer, "reason": reason}, ensure_ascii=False),
+        # with worked answers, "work" comes first so the model writes its checks before the flags
+        "target": json.dumps({**({"work": work} if work is not None else {}), **answer, "reason": reason}, ensure_ascii=False),
         "meta": meta or {},
     }
+
+
+def worked(cfg) -> bool:
+    return bool(cfg.get("experiment", {}).get("worked_answers"))
 
 
 def take(items: list, n: int, r) -> list:
@@ -46,10 +51,11 @@ def build_t4(cfg) -> dict[str, list]:
         rows = []
         for i in range(n):
             case = t4_payroll.generate(cfg["seed"], i, settings)
-            prompt, ans, reason = t4_payroll.to_task(case)
+            prompt, ans, reason, *w = t4_payroll.to_task(case, worked(cfg))
             persal = [line.split(",")[0] for line in case["payroll_csv"].splitlines()[1:]]
             rows.append(record("t4_payroll", split, case["entity"], i, prompt, ans, reason,
-                               {"persal_nos": persal, "n_employees": case["n_employees"], "synthetic": True}))
+                               {"persal_nos": persal, "n_employees": case["n_employees"], "synthetic": True,
+                                "formats": case["formats"]}, work=w[0] if w else None))
         out[split] = rows
     return out
 
@@ -75,10 +81,10 @@ def build_t1(cfg, mm) -> dict[str, list]:
         pool = []
         for m in munis:
             rows = t1_uifw.normalise_rows(by_muni[m], measure)
-            for prompt, ans, reason in t1_uifw.make_questions(labels[m], rows, rng(cfg["seed"], "t1", m), per):
-                pool.append((m, prompt, ans, reason))
-        for i, (m, prompt, ans, reason) in enumerate(take(pool, n, rng(cfg["seed"], "t1take", split))):
-            out[split].append(record("t1_uifw", split, m, i, prompt, ans, reason, {"measure": measure}))
+            for prompt, ans, reason, *w in t1_uifw.make_questions(labels[m], rows, rng(cfg["seed"], "t1", m), per, worked(cfg)):
+                pool.append((m, prompt, ans, reason, w[0] if w else None))
+        for i, (m, prompt, ans, reason, work) in enumerate(take(pool, n, rng(cfg["seed"], "t1take", split))):
+            out[split].append(record("t1_uifw", split, m, i, prompt, ans, reason, {"measure": measure}, work=work))
     return out
 
 
@@ -178,9 +184,10 @@ def build_t3_budget(cfg, mm) -> dict[str, list]:
     for split, n in [("train", t["train"]), ("heldout", t["heldout"])]:
         pool = [c for c in cands if entity_in_heldout(c[0], frac) == (split == "heldout")]
         for i, (m, label, y, rows) in enumerate(take(pool, n, rng(cfg["seed"], "t3budget", split))):
-            prompt, ans, reason = t3_budget.to_task(label, y, rows, rules)
+            prompt, ans, reason, *w = t3_budget.to_task(label, y, rows, rules, worked(cfg))
             out[split].append(record("t3_budget", split, m, i, prompt, ans, reason,
-                                     {"item_codes": sorted(rows), "financial_year_end": y, "cube": cube}))
+                                     {"item_codes": sorted(rows), "financial_year_end": y, "cube": cube},
+                                     work=w[0] if w else None))
     return out
 
 
@@ -245,7 +252,37 @@ def apply_audit_rule(cfg, built: dict, t2_error: str | None = None) -> dict:
     return decision
 
 
+def record_t2_excluded(cfg) -> None:
+    """v2 does not build t2_audit: in v1 the report links were dead (9 usable held-out reports of 80 needed)."""
+    DATASETS.mkdir(parents=True, exist_ok=True)
+    (DATASETS / "decisions.json").write_text(json.dumps({
+        "rule": f"drop t2_audit if it has fewer than {cfg['tasks']['t2_drop_if_heldout_below']} held-out reports",
+        "t2_audit": "dropped", "t2_heldout_reports": 0,
+        "t2_build_error": "not built in v2: in v1 the Auditor-General report links in Municipal Money were dead "
+                          "(9 usable held-out reports of 80 needed)",
+        "reported_task_types": sorted(cfg["tasks"]["build"])}, indent=1))
+
+
+def split_dev(cfg, built: dict) -> list:
+    """Move a share of the training entities (never held-out ones) into a dev set, used for the
+    validation loss during training. The held-out suite is not touched until the final evaluation."""
+    frac = cfg["tasks"].get("dev_fraction_of_training_entities", 0)
+    dev = []
+    if not frac:
+        return dev
+    for tt, splits in built.items():
+        keep = []
+        for r in splits["train"]:
+            if entity_in_heldout(r["entity"], frac, salt="lfe-dev"):
+                dev.append({**r, "split": "dev", "task_id": r["task_id"].replace("-train-", "-dev-")})
+            else:
+                keep.append(r)
+        splits["train"] = keep
+    return dev
+
+
 def gate_and_write(cfg, built: dict[str, dict[str, list]]) -> None:
+    dev = split_dev(cfg, built)
     problems = []
     for tt, splits in built.items():
         tcfg = cfg["tasks"][tt]
@@ -265,6 +302,11 @@ def gate_and_write(cfg, built: dict[str, dict[str, list]]) -> None:
 
     write_jsonl(DATASETS / "train.jsonl", train)
     write_jsonl(DATASETS / "heldout.jsonl", held)
+    if dev:
+        write_jsonl(DATASETS / "dev.jsonl", dev)
+        dev_ents = {(r["task_type"], r["entity"]) for r in dev}
+        if dev_ents & {(r["task_type"], r["entity"]) for r in train + held}:
+            problems.append("dev entities also appear in train or held-out")
     REVIEW.mkdir(exist_ok=True)
     with open(REVIEW / "examples.md", "w") as f:
         f.write("# Five examples of each task type (held-out split)\n\n")
@@ -273,6 +315,8 @@ def gate_and_write(cfg, built: dict[str, dict[str, list]]) -> None:
                 f.write(f"## {r['task_id']} ({r['entity']})\n\n```\n{r['messages'][1]['content'][:4000]}\n```\n\n"
                         f"Gold answer:\n```json\n{json.dumps(r['answer'], indent=1)}\n```\n\n")
     counts = {tt: {k: len(v) for k, v in s.items()} for tt, s in built.items()}
+    for tt in counts:
+        counts[tt]["dev"] = sum(1 for r in dev if r["task_type"] == tt)
     (REVIEW / "split_counts.json").write_text(json.dumps(counts, indent=1))
     write_readme(counts)
     print(json.dumps(counts, indent=1))
@@ -324,8 +368,10 @@ def main(argv=None) -> int:
     ap.add_argument("--only", nargs="*", choices=TASK_TYPES + ["t3_procurement"])
     args = ap.parse_args(argv)
     cfg = load_config()
-    wanted = args.only or TASK_TYPES
+    wanted = args.only or cfg["tasks"].get("build") or TASK_TYPES
     built, t2_error = {}, None
+    if not args.only and "t2_audit" not in wanted:
+        record_t2_excluded(cfg)
     if "t4_payroll" in wanted:
         built["t4_payroll"] = build_t4(cfg)
     if {"t1_uifw", "t2_audit", "t3_budget"} & set(wanted):

@@ -1,7 +1,12 @@
 # Any value marked FILL must be set before run_all.sh will start.
 # The run refuses to compute or report costs from guessed prices.
 
-seed: 1234
+# v2 (2026-11-04): see PLAN_V2.md. v1 used seed 1234 and split salt "lfe-split"; its results are in v1/results/.
+seed: 20261105
+split_salt: "lfe-split-v2"            # fresh draw of held-out municipalities for v2
+experiment:
+  version: v2
+  worked_answers: true                # training answers include a "work" field written by code
 
 models:
   base_qwen:
@@ -19,7 +24,7 @@ budget:
   max_openai_usd: 250
 
 hub:
-  hf_adapter_repo: "ydntatenda/lattanye-finance-qwen-lora"   # created private
+  hf_adapter_repo: "ydntatenda/lattanye-finance-qwen-lora-v2"   # created private; v1 is ydntatenda/lattanye-finance-qwen-lora
 
 sources:
   municipal_money_api: "https://municipaldata.treasury.gov.za/api"
@@ -49,6 +54,8 @@ tasks:
   # results report the other three task types.
   t2_drop_if_heldout_below: 80
   heldout_fraction_of_entities: 0.2
+  dev_fraction_of_training_entities: 0.1   # v2: entity-held dev set from training entities, used for validation
+  build: [t1_uifw, t3_budget, t4_payroll]  # v2: t2_audit not built (its report links were dead in v1)
   procurement:
     threshold_zar: 1000000            # competitive bidding threshold used in the rules
     split_window_days: 30
@@ -61,17 +68,19 @@ payroll_generator:
     employees: [60, 150]
     anomaly_rate: [0.02, 0.05]
     clean_fraction: 0.10              # share of payrolls with no planted anomaly
-    id_format: "plain"                # 9001015800085
-    account_format: "plain"           # 1234567890
-    date_format: "iso"                # 2024-03-31
+    # v2: one format drawn per payroll from these lists, so training sees variety; none of them is used in held-out
+    id_format: [plain, spaced, dashed]          # 9001015800085, 900101 5800 085, 900101-5800-085
+    account_format: [plain, spaced, dashed]     # 1234567890, 123 456 7890, 123-456-7890
+    date_format: [iso, dmy, ymd_slash]          # 2024-03-31, 31/03/2024, 2024/03/31
     departments: "set_a"
+    shuffle_columns: true
   heldout:                            # deliberately different, so the model cannot learn the generator
     employees: [100, 220]             # capped so the largest prompt stays inside the context limit
     anomaly_rate: [0.01, 0.08]
     clean_fraction: 0.15
-    id_format: "spaced"               # 900101 5800 085
-    account_format: "dashed"          # 123-456-7890
-    date_format: "dmy"                # 31/03/2024
+    id_format: "dotted"               # 900101.5800.085  (v2: never in training)
+    account_format: "dotted"          # 123.456.7890     (v2: never in training)
+    date_format: "long"               # 31 March 2024    (v2: never in training)
     departments: "set_b"
     shuffle_columns: true
 
@@ -92,6 +101,6 @@ train:
   per_device_batch_size: 1
   grad_accum: 16
   max_seq_len: 16384
-  validation_fraction: 0.1
+  validation_fraction: 0.1            # only used when there is no datasets/dev.jsonl (v1)
   smoke_steps: 10
   max_hours: 6                        # the smoke run estimates full training time; stop if it exceeds this

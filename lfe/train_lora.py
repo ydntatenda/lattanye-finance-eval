@@ -178,8 +178,12 @@ def main(argv=None) -> int:
 
     rows = read_jsonl(DATASETS / "train.jsonl")
     rng(cfg["seed"], "trainsplit").shuffle(rows)
-    n_val = max(1, int(len(rows) * tc["validation_fraction"]))
-    val_rows, train_rows = rows[:n_val], rows[n_val:]
+    if (DATASETS / "dev.jsonl").exists():
+        # v2: validation is the entity-held dev set built in phase 1
+        val_rows, train_rows = read_jsonl(DATASETS / "dev.jsonl"), rows
+    else:
+        n_val = max(1, int(len(rows) * tc["validation_fraction"]))
+        val_rows, train_rows = rows[:n_val], rows[n_val:]
     train, d1 = render(tok, train_rows, kwargs, tc["max_seq_len"])
     val, d2 = render(tok, val_rows, kwargs, tc["max_seq_len"])
     if d1 + d2 > 0.05 * len(rows):
