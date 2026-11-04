@@ -181,6 +181,9 @@ def test_dry_run_end_to_end(tmp_path):
         return r.stdout
 
     assert "passed" in run("lfe.leakage")
+    fake_adapter(tmp_path, "adapter_smoke")
+    fake_adapter(tmp_path, "adapter")
+    run("lfe.run_eval", "--model", "adapted", "--adapter-path", "adapter_smoke", "--probe", "5", "--dry-run")
     for m in ["base", "adapted", "frontier", "frontier_fewshot"]:
         run("lfe.run_eval", "--model", m, "--dry-run")
     run("lfe.report", "--dry-run")
@@ -392,6 +395,14 @@ def test_verify_flags_unsupported_model(monkeypatch):
     assert any("does not support" in p for p in problems)
 
 
+def fake_adapter(root, name):
+    """Stand-in adapter folder for dry runs (no weights)."""
+    d = root / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "adapter_config.json").write_text("{}")
+    (d / "PROVENANCE.json").write_text(json.dumps({"hub_repo": "ydntatenda/test", "hub_commit": "abc123"}))
+
+
 def test_probe_writes_nothing(tmp_path):
     env = {**os.environ, "LFE_DATA_ROOT": str(tmp_path), "PYTHONPATH": str(ROOT)}
     from lfe.build_datasets import record
@@ -403,10 +414,11 @@ def test_probe_writes_nothing(tmp_path):
         ids = [l.split(",")[0] for l in c["payroll_csv"].splitlines()[1:]]
         rows.append(record("t4_payroll", "heldout", c["entity"], i, p, a, why, {"persal_nos": ids}))
     write_jsonl(tmp_path / "datasets" / "heldout.jsonl", rows)
+    fake_adapter(tmp_path, "adapter")
     r = subprocess.run([sys.executable, "-m", "lfe.run_eval", "--model", "adapted", "--dry-run", "--probe", "5"],
                        cwd=ROOT, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    assert "probe passed" in r.stdout and r.stdout.count("score") == 5
+    assert "probe passed" in r.stdout and r.stdout.count("score ") == 5
     assert not (tmp_path / "results_dryrun" / "results.csv").exists()
     assert "serve_smoke" in (ROOT / "run_all.sh").read_text().split("step train ")[0]
 
@@ -435,3 +447,69 @@ def test_config_values():
     assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora"
     assert cfg["eval"]["frontier_reasoning_effort"] == "medium"
     assert cfg["budget"]["max_openai_usd"] == 250
+
+
+# ---------- serving fallback: merge the adapter if vLLM cannot load it as LoRA ----------
+
+def _setup_serving(tmp_path):
+    from lfe.build_datasets import record
+    from lfe.common import write_jsonl
+    rows = []
+    for split, settings in [("train", TRAIN), ("heldout", HELD)]:
+        for i in range(6):
+            c = t4_payroll.generate(2, i, settings)
+            p, a, why = t4_payroll.to_task(c)
+            ids = [l.split(",")[0] for l in c["payroll_csv"].splitlines()[1:]]
+            rows.append(record("t4_payroll", split, c["entity"], i, p, a, why, {"persal_nos": ids}))
+    write_jsonl(tmp_path / "datasets" / "train.jsonl", [r for r in rows if r["split"] == "train"])
+    write_jsonl(tmp_path / "datasets" / "heldout.jsonl", [r for r in rows if r["split"] == "heldout"])
+    fake_adapter(tmp_path, "adapter_smoke")
+    fake_adapter(tmp_path, "adapter")
+
+
+def _run(tmp_path, *args, fail_lora=False):
+    env = {**os.environ, "LFE_DATA_ROOT": str(tmp_path), "PYTHONPATH": str(ROOT)}
+    if fail_lora:
+        env["LFE_FAKE_LORA_FAIL"] = "1"
+    r = subprocess.run([sys.executable, "-m", *args], cwd=ROOT, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r.stdout
+
+
+def test_serving_falls_back_to_merged_weights(tmp_path):
+    _setup_serving(tmp_path)
+    out = _run(tmp_path, "lfe.run_eval", "--model", "adapted", "--adapter-path", "adapter_smoke",
+               "--probe", "5", "--dry-run", fail_lora=True)
+    assert "falling back to merged weights" in out
+    sp = json.loads((tmp_path / "results_dryrun" / "serving_path.json").read_text())
+    assert sp["path"] == "merged" and "cannot load LoRA" in sp["lora_error"]
+    assert (tmp_path / "merged" / "adapter_smoke" / "MERGED.json").exists()
+    # eval_adapted follows the same path, merging the full adapter
+    _run(tmp_path, "lfe.run_eval", "--model", "adapted", "--dry-run", fail_lora=True)
+    assert (tmp_path / "merged" / "adapter" / "MERGED.json").exists()
+    rows = (tmp_path / "results_dryrun" / "results.csv").read_text()
+    assert "merge_and_unload" in rows
+    prov = json.loads((tmp_path / "adapter" / "PROVENANCE.json").read_text())
+    assert prov["serving_path"] == "merged" and prov["hub_commit"] == "abc123"
+    for m in ["base", "frontier", "frontier_fewshot"]:
+        _run(tmp_path, "lfe.run_eval", "--model", m, "--dry-run")
+    _run(tmp_path, "lfe.report", "--dry-run")
+    report = (tmp_path / "results_dryrun" / "REPORT.md").read_text()
+    assert "Serving path for the adapted model: adapter merged into the base weights" in report
+
+
+def test_serving_uses_lora_when_it_works(tmp_path):
+    _setup_serving(tmp_path)
+    _run(tmp_path, "lfe.run_eval", "--model", "adapted", "--adapter-path", "adapter_smoke", "--probe", "5", "--dry-run")
+    assert json.loads((tmp_path / "results_dryrun" / "serving_path.json").read_text())["path"] == "lora"
+    assert not (tmp_path / "merged").exists()
+    _run(tmp_path, "lfe.run_eval", "--model", "adapted", "--dry-run")
+    assert json.loads((tmp_path / "adapter" / "PROVENANCE.json").read_text())["serving_path"] == "lora"
+
+
+def test_merged_weights_are_never_pushed():
+    assert "merged/" in (ROOT / ".gitignore").read_text()
+    train = (ROOT / "lfe" / "train_lora.py").read_text()
+    assert "upload_folder(folder_path=str(out_dir)" in train and "merged" not in train
+    merge = (ROOT / "lfe" / "merge_adapter.py").read_text()
+    assert "upload" not in merge.replace("never uploaded", "").replace('"uploaded": False', "")

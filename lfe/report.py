@@ -172,6 +172,7 @@ def main(argv=None) -> int:
     versions = sorted({(r["model"], r["model_version"], r["setting"]) for r in rows})
     dates = sorted({r["date"][:10] for r in rows})
     notes = (d / "notes.md").read_text() if (d / "notes.md").exists() else ""
+    serving = json.loads((d / "serving_path.json").read_text()) if (d / "serving_path.json").exists() else {}
 
     md = []
     if args.dry_run:
@@ -197,6 +198,10 @@ def main(argv=None) -> int:
            f"GPT-5.5 priced at ${cfg['models']['frontier']['usd_per_1m_input_tokens']} / "
            f"${cfg['models']['frontier']['usd_per_1m_output_tokens']} per million input / output tokens.",
            "Qwen cost is GPU time for the batch divided by tasks; GPT-5.5 cost is tokens times the published price.", ""]
+    if serving:
+        md += [f"Serving path for the adapted model: {serving['description']}."
+               + (f" vLLM's LoRA path failed with: {serving['lora_error']}" if serving.get("lora_error") else "")
+               + " The unmerged adapter is what was pushed to Hugging Face; merged weights were kept local.", ""]
     if prov:
         md += [f"Adapter: {prov.get('hub_repo')} at commit {prov.get('hub_commit')}, code {prov.get('git_commit', '')[:12]}, "
                f"seed {prov.get('seed')}, {prov.get('n_train')} training and {prov.get('n_val')} validation examples, "

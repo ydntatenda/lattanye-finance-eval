@@ -22,13 +22,14 @@ def with_fewshot(task: dict, shots: list[dict]) -> list[dict]:
 class VLLMBackend:
     """Base Qwen3.5-4B, optionally with the LoRA adapter. Batch inference with vLLM."""
 
-    def __init__(self, cfg: dict, adapter_path: str | None = None):
+    def __init__(self, cfg: dict, adapter_path: str | None = None, model_path: str | None = None):
         from vllm import LLM, SamplingParams
         from vllm.lora.request import LoRARequest
 
         self.cfg = cfg
         m = cfg["models"]["base_qwen"]
-        common = dict(model=m["hf_id"], max_model_len=cfg["eval"]["max_model_len"], seed=cfg["seed"],
+        # model_path is set when serving a merged adapter: the merged weights replace the base model
+        common = dict(model=model_path or m["hf_id"], max_model_len=cfg["eval"]["max_model_len"], seed=cfg["seed"],
                       enable_lora=adapter_path is not None, max_lora_rank=cfg["train"]["lora_r"],
                       gpu_memory_utilization=0.9)
         # Qwen3.5-4B is multimodal; run it in language-model-only mode so the vision encoder is skipped.
@@ -41,7 +42,7 @@ class VLLMBackend:
             # older engine without that argument: the equivalent is allowing zero images and videos
             self.llm = LLM(**common, limit_mm_per_prompt={"image": 0, "video": 0})
             self.mode = "multimodal inputs disabled (limit_mm_per_prompt=0)"
-        print(f"vLLM loaded {m['hf_id']} in {self.mode} mode")
+        print(f"vLLM loaded {model_path or m['hf_id']} in {self.mode} mode")
         self.params = SamplingParams(temperature=cfg["eval"]["temperature"], max_tokens=MAX_TOKENS, seed=cfg["seed"])
         self.lora = LoRARequest("lattanye", 1, adapter_path) if adapter_path else None
         self.kwargs = m.get("chat_template_kwargs") or {}

@@ -2,6 +2,11 @@
 
   python -m lfe.run_eval --model base|adapted|frontier|frontier_fewshot [--dry-run]
 
+Serving the adapter: the serve_smoke probe first tries vLLM's LoRA support. If vLLM cannot load
+the adapter on this architecture, it merges the adapter into the base weights (PEFT
+merge_and_unload) and serves the merged model with no LoRA, in language-model-only mode. The
+path that worked is saved to serving_path.json and eval_adapted uses the same path.
+
 Each setting runs once on the full suite, plus three runs on a fixed random sample of
 tasks to measure variance. Rows are appended to results/results.csv; raw replies are kept
 in results/replies/. A setting that already has rows is skipped, so reruns resume.
@@ -11,6 +16,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,21 +52,47 @@ def fewshot_examples(cfg) -> dict[str, list[dict]]:
     return shots
 
 
-def backend(cfg, which: str, dry: bool, adapter_path: str | None = None):
+SERVING_LABEL = {"lora": "LoRA adapter loaded by vLLM",
+                 "merged": "adapter merged into the base weights (PEFT merge_and_unload), served without LoRA"}
+
+
+def serving_file(dry: bool) -> Path:
+    return out_dir(dry) / "serving_path.json"
+
+
+def backend(cfg, which: str, dry: bool, adapter_path: str | None = None, serving: str = "lora"):
+    adapter_name = adapter_path or "adapter"
+    if which == "adapted":
+        if not (DATA_ROOT / adapter_name / "adapter_config.json").exists():
+            raise GateError(f"{DATA_ROOT / adapter_name} not found. Run training first.")
+        if serving == "merged":
+            from .merge_adapter import merged_dir
+            md = merged_dir(adapter_name)
+            if not (md / "MERGED.json").exists():
+                # merge in a separate process so its GPU memory is released before vLLM starts
+                r = subprocess.run([sys.executable, "-m", "lfe.merge_adapter", "--adapter", adapter_name,
+                                    *(["--dry-run"] if dry else [])], cwd=ROOT)
+                if r.returncode != 0:
+                    raise GateError(f"merging {adapter_name} into the base model failed")
     if dry:
         from .models import MockBackend
+        if which == "adapted" and serving == "lora" and os.environ.get("LFE_FAKE_LORA_FAIL"):
+            raise RuntimeError("simulated: vLLM cannot load LoRA adapters for this architecture")
         acc = {"base": 0.3, "adapted": 0.75, "frontier": 0.6, "frontier_fewshot": 0.65}[which]
-        return MockBackend(cfg, NAMES[which], acc), "mock"
+        tag = f" [{SERVING_LABEL[serving]}]" if which == "adapted" else ""
+        return MockBackend(cfg, NAMES[which], acc), "mock" + tag
     if which in ("base", "adapted"):
         from .models import VLLMBackend
-        adapter = None
-        if which == "adapted":
-            adapter = str(ROOT / (adapter_path or "adapter"))
-            if not Path(adapter, "adapter_config.json").exists():
-                raise GateError(f"{adapter} not found. Run training first.")
-        b = VLLMBackend(cfg, adapter)
-        return b, (cfg["models"]["base_qwen"]["hf_id"] + (" + adapter " + adapter_version() if adapter else "")
-                   + f" [{b.mode}]")
+        hf_id = cfg["models"]["base_qwen"]["hf_id"]
+        if which == "base":
+            b = VLLMBackend(cfg)
+            return b, f"{hf_id} [{b.mode}]"
+        if serving == "lora":
+            b = VLLMBackend(cfg, adapter_path=str(DATA_ROOT / adapter_name))
+        else:
+            from .merge_adapter import merged_dir
+            b = VLLMBackend(cfg, model_path=str(merged_dir(adapter_name)))
+        return b, f"{hf_id} + {adapter_name} {adapter_version(adapter_name)}, {SERVING_LABEL[serving]} [{b.mode}]"
     from .models import OpenAIBackend
     return OpenAIBackend(cfg), cfg["models"]["frontier"]["openai_model"]
 
@@ -78,16 +111,66 @@ def make_row(name, version, setting, run, task, rep, now) -> dict:
             "cost_usd": f"{rep['cost_usd']:.6f}", "error": rep["error"], "date": now}
 
 
-def adapter_version() -> str:
-    p = ROOT / "adapter" / "PROVENANCE.json"
+def adapter_version(adapter_name: str = "adapter") -> str:
+    p = DATA_ROOT / adapter_name / "PROVENANCE.json"
     return json.loads(p.read_text()).get("hub_commit", "local") if p.exists() else "local"
+
+
+def record_serving(adapter_name: str, path: str, dry: bool, push: bool) -> None:
+    """Write the serving path into the adapter's PROVENANCE.json (and the Hugging Face copy of
+    that file only; the merged weights are never uploaded)."""
+    p = DATA_ROOT / adapter_name / "PROVENANCE.json"
+    prov = json.loads(p.read_text()) if p.exists() else {}
+    prov["serving_path"] = path
+    prov["serving_path_description"] = SERVING_LABEL[path]
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(prov, indent=1))
+    if push and not dry and prov.get("hub_repo"):
+        try:
+            from huggingface_hub import HfApi
+            HfApi().upload_file(path_or_fileobj=str(p), path_in_repo="PROVENANCE.json", repo_id=prov["hub_repo"],
+                                repo_type="model", commit_message=f"serving path: {path}")
+        except Exception as e:  # noqa: BLE001
+            print(f"warning: could not update PROVENANCE.json on Hugging Face ({e}); the local copy is updated")
+
+
+def probe_auto(cfg, args) -> int:
+    """Try serving with vLLM LoRA; if that fails, merge and serve the merged weights.
+    Each attempt runs in its own process so a failed vLLM load cannot hold GPU memory."""
+    base_cmd = [sys.executable, "-m", "lfe.run_eval", "--model", "adapted", "--probe", str(args.probe),
+                *(["--adapter-path", args.adapter_path] if args.adapter_path else []),
+                *(["--dry-run"] if args.dry_run else [])]
+    lora = subprocess.run(base_cmd + ["--serving", "lora"], cwd=ROOT, capture_output=True, text=True)
+    print(lora.stdout, end="")
+    if lora.returncode == 0:
+        chosen, err = "lora", ""
+    else:
+        err = (lora.stderr or lora.stdout).strip().splitlines()[-1:] or ["unknown error"]
+        err = err[0][:400]
+        print(f"vLLM could not serve the LoRA adapter ({err}); falling back to merged weights")
+        merged = subprocess.run(base_cmd + ["--serving", "merged"], cwd=ROOT, capture_output=True, text=True)
+        print(merged.stdout, end="")
+        if merged.returncode != 0:
+            raise GateError("serving failed on both paths. LoRA: " + err + " | merged: " +
+                            ((merged.stderr or merged.stdout).strip().splitlines() or ["unknown"])[-1][:400])
+        chosen = "merged"
+    sf = serving_file(args.dry_run)
+    sf.parent.mkdir(parents=True, exist_ok=True)
+    sf.write_text(json.dumps({"path": chosen, "description": SERVING_LABEL[chosen], "decided_on": args.adapter_path or "adapter",
+                              "lora_error": err}, indent=1))
+    record_serving(args.adapter_path or "adapter", chosen, args.dry_run, push=False)
+    print(f"serving path: {SERVING_LABEL[chosen]} (saved to {sf.name}; eval_adapted will use it)")
+    return 0
 
 
 def probe(cfg, args, held) -> int:
     """Serving check: load the model (and adapter) exactly as the real run will, push a few
     held-out tasks through generation and the grader, and print the results. Writes nothing."""
+    if args.model == "adapted" and args.serving == "auto":
+        return probe_auto(cfg, args)
     tasks = rng(cfg["seed"], "probe").sample(held, min(args.probe, len(held)))
-    b, version = backend(cfg, args.model, args.dry_run, args.adapter_path)
+    b, version = backend(cfg, args.model, args.dry_run, args.adapter_path,
+                         args.serving if args.serving != "auto" else "lora")
     if hasattr(b, "check_lengths"):
         b.check_lengths(tasks)
     replies = b.run(tasks, None)
@@ -110,6 +193,8 @@ def main(argv=None) -> int:
     ap.add_argument("--adapter-path", help="adapter folder relative to the repo, e.g. adapter_smoke")
     ap.add_argument("--probe", type=int, default=0,
                     help="run N held-out tasks end to end and print the grades; nothing is written to results")
+    ap.add_argument("--serving", choices=["auto", "lora", "merged"], default="auto",
+                    help="how to serve the adapter; auto = the path the serve_smoke probe chose")
     args = ap.parse_args(argv)
     cfg = load_config()
     held = read_jsonl(DATASETS / "heldout.jsonl")
@@ -128,7 +213,16 @@ def main(argv=None) -> int:
         print(f"{name}: already complete, skipping")
         return 0
 
-    b, version = backend(cfg, args.model, args.dry_run)
+    serving = None
+    if args.model == "adapted":
+        serving = args.serving
+        if serving == "auto":
+            sf = serving_file(args.dry_run)
+            if not sf.exists():
+                raise GateError("no serving_path.json; run the serve_smoke probe first so the serving path is decided")
+            serving = json.loads(sf.read_text())["path"]
+        print(f"serving the adapter as: {SERVING_LABEL[serving]}")
+    b, version = backend(cfg, args.model, args.dry_run, args.adapter_path, serving or "lora")
     if hasattr(b, "check_lengths"):
         b.check_lengths(held)
     shots = fewshot_examples(cfg) if args.model == "frontier_fewshot" else None
@@ -152,6 +246,8 @@ def main(argv=None) -> int:
                 w.writerow(make_row(name, version, setting, run, t, rep, now))
             f.flush()
             print(f"{name} {run}: {len(replies)} tasks graded")
+    if args.model == "adapted":
+        record_serving(args.adapter_path or "adapter", serving, args.dry_run, push=True)
     if getattr(b, "temperature_supported", True) is False:
         (out / "notes.md").open("a").write(f"- {name}: the API rejected temperature, so it ran with the default.\n")
     return 0

@@ -22,7 +22,7 @@ import re
 import subprocess
 import sys
 
-from .common import DATASETS, RESULTS, ROOT, GateError, load_config, read_jsonl, rng
+from .common import DATA_ROOT, DATASETS, RESULTS, ROOT, GateError, load_config, read_jsonl, rng
 
 ATTN_PROJ = ("q_proj", "k_proj", "v_proj", "o_proj")
 FFN_PROJ = ("gate_proj", "up_proj", "down_proj")
@@ -142,7 +142,7 @@ def main(argv=None) -> int:
         print(f"forward check passed: text-only losses {[round(x, 3) for x in losses]}")
         return 0
 
-    out_dir = ROOT / ("adapter_smoke" if args.smoke else "adapter")
+    out_dir = DATA_ROOT / ("adapter_smoke" if args.smoke else "adapter")
     sft = SFTConfig(
         output_dir=str(ROOT / "checkpoints"), num_train_epochs=tc["epochs"],
         max_steps=tc["smoke_steps"] if args.smoke else -1,
