@@ -1,0 +1,229 @@
+"""Phase 4: build summary.csv, the chart and REPORT.md. Every number comes from results.csv.
+
+  python -m lfe.report [--dry-run]
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import statistics as st
+import sys
+from collections import defaultdict
+
+from .common import DATASETS, RESULTS, ROOT, TASK_TYPES, load_config
+from .run_eval import out_dir
+
+ORDER = ["qwen3.5-4b-base", "qwen3.5-4b-lattanye-lora", "gpt-5.5-zeroshot", "gpt-5.5-3shot"]
+OURS = "qwen3.5-4b-lattanye-lora"
+
+
+def load(path):
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        r["score"] = float(r["score"])
+        r["serious_error"] = int(r["serious_error"])
+        r["invalid_json"] = int(r["invalid_json"])
+        r["cost_usd"] = float(r["cost_usd"])
+    return rows
+
+
+def summarise(rows):
+    full = [r for r in rows if r["run"] == "full"]
+    g = defaultdict(list)
+    for r in full:
+        g[(r["model"], r["task_type"])].append(r)
+        g[(r["model"], "ALL")].append(r)
+    summary = []
+    models = [m for m in ORDER if any(r["model"] == m for r in full)] + sorted({r["model"] for r in full} - set(ORDER))
+    for m in models:
+        per_type = []
+        for tt in TASK_TYPES + ["ALL"]:
+            rs = g.get((m, tt), [])
+            if not rs:
+                continue
+            n = len(rs)
+            score = sum(r["score"] for r in rs) / n
+            if tt != "ALL":
+                per_type.append(score)
+            summary.append({
+                "model": m, "task_type": tt, "n_tasks": n,
+                "score": round(score, 4) if tt != "ALL" else round(sum(per_type) / len(per_type), 4),
+                "score_micro": round(score, 4),
+                "serious_errors_per_1000": round(1000 * sum(r["serious_error"] for r in rs) / n, 1),
+                "invalid_json_per_1000": round(1000 * sum(r["invalid_json"] for r in rs) / n, 1),
+                "cost_per_1000_tasks_usd": round(1000 * sum(r["cost_usd"] for r in rs) / n, 4),
+                "api_errors": sum(1 for r in rs if r["error"]),
+            })
+    return summary
+
+
+def variance(rows):
+    out = {}
+    for m in {r["model"] for r in rows}:
+        means = []
+        for run in sorted({r["run"] for r in rows if r["model"] == m and r["run"].startswith("var")}):
+            rs = [r for r in rows if r["model"] == m and r["run"] == run]
+            means.append(sum(r["score"] for r in rs) / len(rs))
+        if len(means) >= 2:
+            out[m] = {"runs": len(means), "mean": round(st.mean(means), 4), "stdev": round(st.stdev(means), 4),
+                      "min": round(min(means), 4), "max": round(max(means), 4)}
+    return out
+
+
+def chart(summary, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    pts = [s for s in summary if s["task_type"] == "ALL"]
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    for s in pts:
+        c = s["cost_per_1000_tasks_usd"] or 1e-6
+        ours = s["model"] == OURS
+        ax.scatter([c], [100 * s["score"]], s=90, color="#c8102e" if ours else "#555555", zorder=3)
+        ax.annotate(f"{s['model']}\n{100 * s['score']:.1f}%, {s['serious_errors_per_1000']:.0f} serious/1k",
+                    (c, 100 * s["score"]), textcoords="offset points", xytext=(8, -4), fontsize=7)
+    others = sorted([s for s in pts if s["model"] != OURS], key=lambda s: s["cost_per_1000_tasks_usd"])
+    if len(others) >= 2:
+        ax.plot([s["cost_per_1000_tasks_usd"] or 1e-6 for s in others], [100 * s["score"] for s in others],
+                color="#999999", alpha=0.4, lw=1, zorder=1)
+    base = next((s for s in pts if s["model"] == "qwen3.5-4b-base"), None)
+    ours = next((s for s in pts if s["model"] == OURS), None)
+    if base and ours:
+        ax.annotate("", xy=(ours["cost_per_1000_tasks_usd"], 100 * ours["score"]),
+                    xytext=(base["cost_per_1000_tasks_usd"], 100 * base["score"]),
+                    arrowprops={"arrowstyle": "->", "color": "#c8102e"})
+    ax.set_xscale("log")
+    ax.set_xlabel("Cost to run 1,000 held-out tasks (USD, log scale)")
+    ax.set_ylabel("Score (mean of the four task types, %)")
+    ax.set_ylim(0, 100)
+    ax.grid(alpha=0.2)
+    fig.tight_layout()
+    fig.savefig(path)
+
+
+def table(summary, tt):
+    lines = ["| Model | Score | Serious errors / 1k | Invalid JSON / 1k | Cost / 1k tasks (USD) | Tasks |", "|---|---|---|---|---|---|"]
+    for s in summary:
+        if s["task_type"] == tt:
+            lines.append(f"| {s['model']} | {100 * s['score']:.1f}% | {s['serious_errors_per_1000']:.1f} | "
+                         f"{s['invalid_json_per_1000']:.1f} | {s['cost_per_1000_tasks_usd']:.4f} | {s['n_tasks']} |")
+    return "\n".join(lines)
+
+
+def losses(summary, rows):
+    """Every task type, and every individual task, where our model is not the best."""
+    out = []
+    for tt in TASK_TYPES + ["ALL"]:
+        ss = {s["model"]: s for s in summary if s["task_type"] == tt}
+        if OURS not in ss:
+            continue
+        for m, s in ss.items():
+            if m == OURS:
+                continue
+            if s["score"] > ss[OURS]["score"]:
+                out.append(f"- {tt}: {m} scores {100 * s['score']:.1f}% against our {100 * ss[OURS]['score']:.1f}%.")
+            if s["serious_errors_per_1000"] < ss[OURS]["serious_errors_per_1000"]:
+                out.append(f"- {tt}: {m} makes fewer serious errors ({s['serious_errors_per_1000']:.1f} against our "
+                           f"{ss[OURS]['serious_errors_per_1000']:.1f} per 1,000).")
+    full = defaultdict(dict)
+    for r in rows:
+        if r["run"] == "full":
+            full[r["task_id"]][r["model"]] = r["score"]
+    worse = defaultdict(int)
+    for tid, sc in full.items():
+        if OURS in sc and any(v > sc[OURS] for m, v in sc.items() if m != OURS):
+            worse[tid.split("-heldout")[0]] += 1
+    if worse:
+        out.append("- Individual held-out tasks where at least one other model scored higher than ours: " +
+                   ", ".join(f"{k} {v}" for k, v in sorted(worse.items())) + ".")
+    return out or ["- Our model is at least as good as every other model on every task type and on serious errors."]
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args(argv)
+    d = out_dir(args.dry_run)
+    rows = load(d / "results.csv")
+    if not args.dry_run and any(r["model_version"] == "mock" for r in rows):
+        print("STOPPED: results.csv contains mock rows; refusing to build a report from them", file=sys.stderr)
+        return 1
+    cfg = load_config()
+    summary = summarise(rows)
+    with open(d / "summary.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(summary[0].keys()))
+        w.writeheader()
+        w.writerows(summary)
+    var = variance(rows)
+    chart(summary, d / "cost_vs_score.png")
+
+    leak = json.loads((RESULTS / "leakage.json").read_text()) if (RESULTS / "leakage.json").exists() else {}
+    prov_p = ROOT / "adapter" / "PROVENANCE.json"
+    prov = json.loads(prov_p.read_text()) if prov_p.exists() else {}
+    versions = sorted({(r["model"], r["model_version"], r["setting"]) for r in rows})
+    dates = sorted({r["date"][:10] for r in rows})
+    notes = (d / "notes.md").read_text() if (d / "notes.md").exists() else ""
+
+    md = []
+    if args.dry_run:
+        md += ["# DRY RUN: mock models, not real results", ""]
+    md += ["# Post-training Qwen3.5-4B on South African public-finance tasks", "",
+           "Generated by `python -m lfe.report` from `results/results.csv`. No number in this report was typed by hand.", "",
+           "## Method", "",
+           "Four task types with deterministically checkable answers, built from public South African data "
+           "(three types) and a synthetic payroll generator (one type). Base Qwen3.5-4B was adapted with LoRA "
+           "supervised fine-tuning on training examples whose answers come only from the source data or the "
+           "generator. No frontier model produced any label or training answer. All models saw the same prompt; "
+           "GPT-5.5 was also run with three worked examples from the training set.", "",
+           f"Models and versions: " + "; ".join(f"{m} = {v} ({s})" for m, v, s in versions) + ".",
+           f"Run dates (UTC): {', '.join(dates)}. Temperature {cfg['eval']['temperature']}.",
+           f"GPU: {cfg['models']['gpu']['type']} at ${cfg['models']['gpu']['usd_per_hour']}/hour. "
+           f"GPT-5.5 priced at ${cfg['models']['frontier']['usd_per_1m_input_tokens']} / "
+           f"${cfg['models']['frontier']['usd_per_1m_output_tokens']} per million input / output tokens.",
+           "Qwen cost is GPU time for the batch divided by tasks; GPT-5.5 cost is tokens times the published price.", ""]
+    if prov:
+        md += [f"Adapter: {prov.get('hub_repo')} at commit {prov.get('hub_commit')}, code {prov.get('git_commit', '')[:12]}, "
+               f"seed {prov.get('seed')}, {prov.get('n_train')} training and {prov.get('n_val')} validation examples, "
+               f"final train loss {prov.get('final_train_loss')}, final validation loss {prov.get('final_eval_loss')}.", ""]
+    md += ["## Data and splits", "", (DATASETS / "README.md").read_text() if (DATASETS / "README.md").exists() else "", "",
+           "## Graders and serious errors", "", (ROOT / "SERIOUS_ERRORS.md").read_text(), "",
+           "Scores: numeric match within 0.5% (t1), exact class match (t2), mean F1 over flag types (t3, t4). "
+           "The overall score is the unweighted mean of the four task types.", "",
+           "## Results", "", "### All task types", "", table(summary, "ALL"), ""]
+    for tt in TASK_TYPES:
+        if any(s["task_type"] == tt for s in summary):
+            md += [f"### {tt}", "", table(summary, tt), ""]
+        else:
+            md += [f"### {tt}", "", "No results for this task type.", ""]
+    md += ["![cost versus score](cost_vs_score.png)", "",
+           "## Where the adapted model loses", "", *losses(summary, rows), "",
+           "## Variance", "", f"Score on the same random sample across repeated runs:", "",
+           "| Model | Runs | Mean | Std dev | Min | Max |", "|---|---|---|---|---|---|",
+           *[f"| {m} | {v['runs']} | {100 * v['mean']:.1f}% | {100 * v['stdev']:.2f} pts | {100 * v['min']:.1f}% | {100 * v['max']:.1f}% |"
+             for m, v in sorted(var.items())], "",
+           "## Leakage check", "",
+           f"Passed: {leak.get('passed')}. Entity overlaps: {len(leak.get('entity_overlap', []))}. "
+           f"Near-duplicate inputs (Jaccard 0.8 or more): {len(leak.get('near_duplicates', []))}.", "",
+           "## Limitations", "",
+           "- t4_payroll is entirely synthetic. Held-out payrolls use different generator settings from training, "
+           "but the task still measures rule application on generated data, not detection of real payroll fraud.",
+           "- t3_procurement labels are three stated rules applied to real award records. A flag means the record meets "
+           "a rule, not that wrongdoing is proven.",
+           "- t2_audit masks the words that name the outcome, but other wording in a report may still correlate with it.",
+           "- Each model ran once on the full suite at temperature 0; variance was measured on a sample only.",
+           "- The suite is a few hundred tasks from one country's public data. It is evidence about these tasks, "
+           "not about public finance work in general.",
+           "- This is a new experiment on public data. It is not a reproduction of Lattanye's May 2026 research, which "
+           "used different data and methods.", ""]
+    if notes:
+        md += ["## Run notes", "", notes]
+    (d / "REPORT.md").write_text("\n".join(md))
+    print(f"wrote {d / 'REPORT.md'}, {d / 'summary.csv'}, {d / 'cost_vs_score.png'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

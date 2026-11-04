@@ -1,0 +1,12 @@
+raw/
+checkpoints/
+adapter_smoke/
+results_dryrun/
+.state/
+__pycache__/
+*.pyc
+.pytest_cache/
+# the adapter weights live in the private Hugging Face repo; keep only the provenance here
+adapter/*.safetensors
+adapter/*.bin
+.env

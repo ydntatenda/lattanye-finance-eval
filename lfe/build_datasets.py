@@ -1,0 +1,246 @@
+"""Phase 1: build the four task types, split by entity, write datasets and review samples.
+
+Labels come only from source data or the payroll generator. No frontier model is called here.
+Use --only t4_payroll (etc.) to build a subset, e.g. for offline tests.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+from .common import (DATASETS, RAW, REVIEW, TASK_TYPES, GateError, entity_in_heldout,
+                     load_config, rng, write_jsonl)
+from .tasks import t1_uifw, t2_audit, t3_procurement, t4_payroll
+
+SYSTEM = "You are a careful public finance analyst. Reply with only a JSON object."
+
+
+def record(task_type, split, entity, idx, prompt, answer, reason, meta=None) -> dict:
+    return {
+        "task_id": f"{task_type}-{split}-{idx:05d}",
+        "task_type": task_type,
+        "split": split,
+        "entity": entity,
+        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
+        "answer": answer,
+        "target": json.dumps({**answer, "reason": reason}, ensure_ascii=False),
+        "meta": meta or {},
+    }
+
+
+def take(items: list, n: int, r) -> list:
+    items = list(items)
+    r.shuffle(items)
+    return items[:n]
+
+
+def build_t4(cfg) -> dict[str, list]:
+    t = cfg["tasks"]["t4_payroll"]
+    out = {}
+    for split, n in [("train", t["train"]), ("heldout", t["heldout"])]:
+        settings = cfg["payroll_generator"][split]
+        rows = []
+        for i in range(n):
+            case = t4_payroll.generate(cfg["seed"], i, settings)
+            prompt, ans, reason = t4_payroll.to_task(case)
+            persal = [line.split(",")[0] for line in case["payroll_csv"].splitlines()[1:]]
+            rows.append(record("t4_payroll", split, case["entity"], i, prompt, ans, reason,
+                               {"persal_nos": persal, "n_employees": case["n_employees"], "synthetic": True}))
+        out[split] = rows
+    return out
+
+
+def build_t1(cfg, mm) -> dict[str, list]:
+    t, frac = cfg["tasks"]["t1_uifw"], cfg["tasks"]["heldout_fraction_of_entities"]
+    measures = mm.measures("uifwexp") or ["amount"]
+    facts = mm.facts("uifwexp")
+    measure = next((m for m in measures if any(isinstance(f.get(m), (int, float)) for f in facts[:500])), None)
+    if measure is None:
+        raise GateError("t1: could not find a numeric measure in uifwexp facts")
+    by_muni = defaultdict(list)
+    labels = {}
+    for f in facts:
+        code = f.get("demarcation.code")
+        if code:
+            by_muni[code].append(f)
+            labels[code] = f.get("demarcation.label", code)
+    out = {"train": [], "heldout": []}
+    for split, n in [("train", t["train"]), ("heldout", t["heldout"])]:
+        munis = [m for m in by_muni if entity_in_heldout(m, frac) == (split == "heldout")]
+        per = math.ceil(n / max(1, len(munis))) + 1
+        pool = []
+        for m in munis:
+            rows = t1_uifw.normalise_rows(by_muni[m], measure)
+            for prompt, ans, reason in t1_uifw.make_questions(labels[m], rows, rng(cfg["seed"], "t1", m), per):
+                pool.append((m, prompt, ans, reason))
+        for i, (m, prompt, ans, reason) in enumerate(take(pool, n, rng(cfg["seed"], "t1take", split))):
+            out[split].append(record("t1_uifw", split, m, i, prompt, ans, reason, {"measure": measure}))
+    return out
+
+
+def build_t2(cfg, mm) -> dict[str, list]:
+    t, frac = cfg["tasks"]["t2_audit"], cfg["tasks"]["heldout_fraction_of_entities"]
+    ops = mm.facts("audit_opinions")
+    if not ops:
+        raise GateError("t2: audit_opinions returned no rows")
+    keys = ops[0].keys()
+    url_key = next((k for k in keys if "url" in k.lower()), None)
+    label_key = next((k for k in keys if k.startswith("opinion") and k.endswith("label")), None)
+    if not url_key or not label_key:
+        raise GateError(f"t2: could not find opinion label or report url fields in {list(keys)}")
+    rows = [o for o in ops if o.get(url_key) and o.get(label_key)
+            and "outstanding" not in str(o[label_key]).lower()]
+    classes = sorted({o[label_key] for o in rows})
+    out = {"train": [], "heldout": []}
+    for split, n in [("train", t["train"]), ("heldout", t["heldout"])]:
+        cand = [o for o in rows if entity_in_heldout(o["demarcation.code"], frac) == (split == "heldout")]
+        cand = take(cand, int(n * 1.6), rng(cfg["seed"], "t2", split))
+        with ThreadPoolExecutor(8) as ex:
+            texts = list(ex.map(lambda o: t2_audit_text(o, url_key), cand))
+        i = 0
+        for o, text in zip(cand, texts):
+            if text is None or i >= n:
+                continue
+            prompt, ans, reason = t2_audit.to_task(text, o[label_key], classes,
+                                                   o.get("demarcation.label", o["demarcation.code"]),
+                                                   o.get("financial_year_end.year"))
+            out[split].append(record("t2_audit", split, o["demarcation.code"], i, prompt, ans, reason,
+                                     {"report_url": o[url_key], "classes": classes}))
+            i += 1
+    return out
+
+
+def t2_audit_text(o, url_key):
+    from .sources.municipal_money import pdf_text
+    return pdf_text(o[url_key], RAW / "audit_pdfs")
+
+
+def build_t3(cfg) -> dict[str, list]:
+    from .sources.ocds import releases
+    src, t = cfg["sources"], cfg["tasks"]
+    rules, frac = t["procurement"], t["heldout_fraction_of_entities"]
+    rels = releases(src["etenders_ocds_api"], src["ocds_date_from"], src["ocds_date_to"])
+    rows = [r for rel in rels for r in t3_procurement.flatten_release(rel)]
+    seen, uniq = set(), []
+    for r in rows:
+        if r["record_id"] not in seen:
+            seen.add(r["record_id"])
+            uniq.append(r)
+    by_buyer = defaultdict(list)
+    for r in uniq:
+        by_buyer[r["buyer_id"]].append(r)
+    lo, hi = rules["records_per_set"]
+    out = {"train": [], "heldout": []}
+    for split in ["train", "heldout"]:
+        sets = []
+        for b, items in by_buyer.items():
+            if entity_in_heldout(str(b), frac) != (split == "heldout") or len(items) < 15:
+                continue
+            items = sorted(items, key=lambda r: r["award_date"])
+            r_ = rng(cfg["seed"], "t3", b)
+            i = 0
+            while i < len(items):
+                size = r_.randint(lo, hi)
+                chunk = items[i : i + size]
+                if len(chunk) >= 15:
+                    sets.append((b, chunk))
+                i += size
+        for k, (b, chunk) in enumerate(take(sets, t["t3_procurement"][split], rng(cfg["seed"], "t3take", split))):
+            prompt, ans, reason = t3_procurement.to_task(chunk, rules)
+            out[split].append(record("t3_procurement", split, str(b), k, prompt, ans, reason,
+                                     {"record_ids": [c["record_id"] for c in chunk]}))
+    return out
+
+
+def gate_and_write(cfg, built: dict[str, dict[str, list]]) -> None:
+    problems = []
+    for tt, splits in built.items():
+        tcfg = cfg["tasks"][tt]
+        if len(splits["heldout"]) < tcfg["heldout"]:
+            problems.append(f"{tt}: held-out has {len(splits['heldout'])}, needs {tcfg['heldout']}")
+        if len(splits["train"]) < 0.5 * tcfg["train"]:
+            problems.append(f"{tt}: training has {len(splits['train'])}, below half the target {tcfg['train']}")
+        ents = ({r["entity"] for r in splits["train"]}, {r["entity"] for r in splits["heldout"]})
+        if ents[0] & ents[1]:
+            problems.append(f"{tt}: {len(ents[0] & ents[1])} entities appear in both splits")
+    train = [r for s in built.values() for r in s["train"]]
+    held = [r for s in built.values() for r in s["heldout"]]
+    if len(held) < 300:
+        problems.append(f"held-out suite has {len(held)} tasks, needs at least 300")
+    if not 2000 <= len(train) <= 5000:
+        problems.append(f"training has {len(train)} examples, target is 2,000 to 5,000")
+
+    write_jsonl(DATASETS / "train.jsonl", train)
+    write_jsonl(DATASETS / "heldout.jsonl", held)
+    REVIEW.mkdir(exist_ok=True)
+    with open(REVIEW / "examples.md", "w") as f:
+        f.write("# Five examples of each task type (held-out split)\n\n")
+        for tt, s in built.items():
+            for r in s["heldout"][:5]:
+                f.write(f"## {r['task_id']} ({r['entity']})\n\n```\n{r['messages'][1]['content'][:4000]}\n```\n\n"
+                        f"Gold answer:\n```json\n{json.dumps(r['answer'], indent=1)}\n```\n\n")
+    counts = {tt: {k: len(v) for k, v in s.items()} for tt, s in built.items()}
+    (REVIEW / "split_counts.json").write_text(json.dumps(counts, indent=1))
+    write_readme(counts)
+    print(json.dumps(counts, indent=1))
+    if problems:
+        raise GateError("dataset gate failed:\n- " + "\n- ".join(problems))
+
+
+README = """# Datasets
+
+Built by `python -m lfe.build_datasets`. No label or training answer was produced by GPT-5.5 or
+any other frontier model. Training targets are the gold answer plus a templated reason.
+
+| Task | Source | Licence / terms | How labels were made | Synthetic? |
+|---|---|---|---|---|
+| t1_uifw: extract UIFW figures | National Treasury Municipal Money API, cube `uifwexp` | Municipal Money terms of use (municipaldata.treasury.gov.za/terms) | The figure, or difference of two figures, read from the source rows. Questions are only asked where exactly one row matches. | No |
+| t2_audit: classify audit outcome | Auditor-General reports linked from Municipal Money cube `audit_opinions` | Municipal Money terms; reports are public Auditor-General documents | The outcome recorded in `audit_opinions`. Outcome words are masked in the report text. Reports without a text layer are skipped. | No |
+| t3_procurement: procurement red flags | National Treasury eTenders OCDS releases | eTenders portal terms (open contracting data) | Three stated rules applied deterministically to the award records. Flags mean "meets the rule", not proven fraud. | No |
+| t4_payroll: payroll anomalies | Generated by `lfe/tasks/t4_payroll.py` | n/a | Rules applied to the final generated data. Held-out payrolls use different generator settings (size, anomaly rate, ID, account and date formats, departments, column order). | Yes, entirely |
+
+Split: by entity. Municipalities (t1, t2), buyers (t3) and generator settings (t4) in the held-out
+suite never appear in training. `python -m lfe.leakage` checks this and near-duplicate text.
+
+Counts (train / held-out):
+"""
+
+
+def write_readme(counts: dict) -> None:
+    lines = [README] + [f"- {tt}: {c.get('train', 0)} / {c.get('heldout', 0)}" for tt, c in counts.items()]
+    DATASETS.mkdir(exist_ok=True)
+    (DATASETS / "README.md").write_text("\n".join(lines) + "\n")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", nargs="*", choices=TASK_TYPES)
+    args = ap.parse_args(argv)
+    cfg = load_config()
+    wanted = args.only or TASK_TYPES
+    built = {}
+    if "t4_payroll" in wanted:
+        built["t4_payroll"] = build_t4(cfg)
+    if {"t1_uifw", "t2_audit"} & set(wanted):
+        from .sources.municipal_money import MunicipalMoney
+        mm = MunicipalMoney(cfg["sources"]["municipal_money_api"])
+        if "t1_uifw" in wanted:
+            built["t1_uifw"] = build_t1(cfg, mm)
+        if "t2_audit" in wanted:
+            built["t2_audit"] = build_t2(cfg, mm)
+    if "t3_procurement" in wanted:
+        built["t3_procurement"] = build_t3(cfg)
+    try:
+        gate_and_write(cfg, built)
+    except GateError as e:
+        print(f"STOPPED: {e}", file=sys.stderr)
+        return 0 if args.only else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

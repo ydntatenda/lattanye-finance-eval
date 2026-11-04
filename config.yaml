@@ -1,0 +1,80 @@
+# Every value marked FILL must be set before run_all.sh will start.
+# The run refuses to compute or report costs from guessed prices.
+
+seed: 1234
+
+models:
+  base_qwen:
+    hf_id: "Qwen/Qwen3.5-4B"          # verified at setup; change if the repo id differs
+    chat_template_kwargs: {enable_thinking: false}
+  frontier:
+    openai_model: "gpt-5.5"           # verified at setup against the models list
+    usd_per_1m_input_tokens: FILL     # published price on the run date
+    usd_per_1m_output_tokens: FILL
+  gpu:
+    type: FILL                        # e.g. "H100 80GB SXM"
+    usd_per_hour: FILL                # your RunPod hourly rate
+
+budget:
+  max_openai_usd: 100
+
+hub:
+  hf_adapter_repo: FILL               # e.g. "ydntatenda/lattanye-finance-qwen-lora" (created private)
+
+sources:
+  municipal_money_api: "https://municipaldata.treasury.gov.za/api"
+  etenders_ocds_api: "https://ocds-api.etenders.gov.za/api/OCDSReleases"
+  ocds_date_from: "2023-04-01"
+  ocds_date_to: "2025-03-31"
+
+tasks:
+  # held-out targets are minimums; the run stops if a type falls short
+  t1_uifw:        {train: 1200, heldout: 80}
+  t2_audit:       {train: 600,  heldout: 80}
+  t3_procurement: {train: 800,  heldout: 80}
+  t4_payroll:     {train: 1200, heldout: 80}
+  heldout_fraction_of_entities: 0.2
+  procurement:
+    threshold_zar: 1000000            # competitive bidding threshold used in the rules
+    split_window_days: 30
+    repeat_min_awards: 3
+    min_tender_days: 7
+    records_per_set: [30, 60]
+
+payroll_generator:
+  train:
+    employees: [60, 150]
+    anomaly_rate: [0.02, 0.05]
+    clean_fraction: 0.10              # share of payrolls with no planted anomaly
+    id_format: "plain"                # 9001015800085
+    account_format: "plain"           # 1234567890
+    date_format: "iso"                # 2024-03-31
+    departments: "set_a"
+  heldout:                            # deliberately different, so the model cannot learn the generator
+    employees: [100, 220]             # capped so the largest prompt stays inside the context limit
+    anomaly_rate: [0.01, 0.08]
+    clean_fraction: 0.15
+    id_format: "spaced"               # 900101 5800 085
+    account_format: "dashed"          # 123-456-7890
+    date_format: "dmy"                # 31/03/2024
+    departments: "set_b"
+    shuffle_columns: true
+
+eval:
+  temperature: 0
+  variance_sample_size: 60
+  variance_runs: 3
+  fewshot_examples: 3
+  max_model_len: 32768
+
+train:
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  learning_rate: 1.0e-4
+  epochs: 2
+  per_device_batch_size: 1
+  grad_accum: 16
+  max_seq_len: 16384
+  validation_fraction: 0.1
+  smoke_steps: 10
