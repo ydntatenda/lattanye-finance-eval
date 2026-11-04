@@ -786,3 +786,23 @@ def test_verify_never_prints_token_in_remote():
     s = (ROOT / "lfe" / "verify.py").read_text()
     assert "re.sub(r'//[^/@]+@', '//', remote)" in s
     assert re.sub(r'//[^/@]+@', '//', "https://x-access-token:github_pat_ABC@github.com/o/r.git") == "https://github.com/o/r.git"
+
+
+def test_sft_config_uses_integer_warmup_steps_and_names_unknown_args():
+    import dataclasses
+    import pytest
+    from lfe.common import GateError, load_config
+    from lfe.train_lora import make_sft_config, sft_kwargs
+    tc = load_config()["train"]
+    kw = sft_kwargs(tc, False, 2880, 1234)
+    assert "warmup_ratio" not in kw
+    # 2880 examples / (1 x 16) = 180 steps per epoch, 2 epochs = 360 steps, 3% = 11
+    assert kw["warmup_steps"] == 11 and isinstance(kw["warmup_steps"], int)
+    assert sft_kwargs(tc, True, 2880, 1234)["warmup_steps"] == 1
+
+    @dataclasses.dataclass
+    class FakeSFTConfig:     # a release that dropped two of our arguments
+        output_dir: str = ""
+    with pytest.raises(GateError) as e:
+        make_sft_config(FakeSFTConfig, kw)
+    assert "warmup_steps" in str(e.value) and "eval_strategy" in str(e.value)
