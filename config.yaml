@@ -84,3 +84,4 @@ train:
   max_seq_len: 16384
   validation_fraction: 0.1
   smoke_steps: 10
+  max_hours: 6                        # the smoke run estimates full training time; stop if it exceeds this

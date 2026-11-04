@@ -20,6 +20,18 @@ ORDER = ["qwen3.5-4b-base", "qwen3.5-4b-lattanye-lora", "gpt-5.5-zeroshot", "gpt
 OURS = "qwen3.5-4b-lattanye-lora"
 
 
+def combine(d) -> None:
+    """Concatenate results/runs/<model>.csv into results/results.csv."""
+    from .run_eval import FIELDS
+    parts = sorted((d / "runs").glob("*.csv"))
+    with open(d / "results.csv", "w", newline="") as out:
+        w = csv.DictWriter(out, fieldnames=FIELDS)
+        w.writeheader()
+        for p in parts:
+            with open(p) as f:
+                w.writerows(csv.DictReader(f))
+
+
 def load(path):
     with open(path) as f:
         rows = list(csv.DictReader(f))
@@ -153,6 +165,7 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     d = out_dir(args.dry_run)
+    combine(d)
     rows = load(d / "results.csv")
     if not args.dry_run and any(r["model_version"] == "mock" for r in rows):
         print("STOPPED: results.csv contains mock rows; refusing to build a report from them", file=sys.stderr)

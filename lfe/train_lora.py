@@ -78,6 +78,37 @@ def render(tok, rows, kwargs, max_len):
     return out, dropped
 
 
+def fast_kernels() -> dict:
+    """Qwen3.5's Gated DeltaNet layers train at normal speed only with these libraries;
+    without them transformers falls back to a much slower pure-PyTorch path."""
+    out = {}
+    for mod in ("fla", "causal_conv1d"):
+        try:
+            __import__(mod)
+            out[mod] = True
+        except Exception:  # noqa: BLE001
+            out[mod] = False
+    return out
+
+
+def make_timer():
+    from transformers import TrainerCallback
+    import time
+
+    class StepTimer(TrainerCallback):
+        def __init__(self):
+            self.durations, self._t = [], None
+
+        def on_step_begin(self, args, state, control, **kw):
+            self._t = time.time()
+
+        def on_step_end(self, args, state, control, **kw):
+            if self._t is not None:
+                self.durations.append(time.time() - self._t)
+
+    return StepTimer()
+
+
 def forward_check(model, tok, examples) -> list[float]:
     """Text-only forward pass with loss on the completion tokens of two examples."""
     import torch
@@ -134,6 +165,10 @@ def main(argv=None) -> int:
                         "Read results/model_modules.txt and adjust TARGET_MODULES.")
     print(f"loaded with {loader}; LoRA targets: {n_attn} full-attention projections, {n_ffn} FFN projections; "
           f"vision, DeltaNet and MTP modules excluded")
+    kernels = fast_kernels()
+    if not all(kernels.values()):
+        print(f"WARNING: fast DeltaNet kernels missing {kernels}; training will be slow. "
+              "The smoke run measures the speed and stops if full training would exceed train.max_hours.")
 
     if args.forward_check:
         losses = forward_check(model, tok, train)
@@ -150,23 +185,38 @@ def main(argv=None) -> int:
         learning_rate=tc["learning_rate"], lr_scheduler_type="cosine", warmup_ratio=0.03,
         bf16=True, gradient_checkpointing=True, max_length=tc["max_seq_len"],
         completion_only_loss=True, logging_steps=5, eval_strategy="steps",
-        eval_steps=5 if args.smoke else 50, save_strategy="no", seed=cfg["seed"], report_to="none",
+        eval_steps=5 if args.smoke else 100, save_strategy="no", seed=cfg["seed"], report_to="none",
     )
     peft = LoraConfig(r=tc["lora_r"], lora_alpha=tc["lora_alpha"], lora_dropout=tc["lora_dropout"],
                       target_modules=TARGET_MODULES, task_type="CAUSAL_LM")
     trainer = SFTTrainer(model=model, args=sft, train_dataset=Dataset.from_list(train),
                          eval_dataset=Dataset.from_list(val), peft_config=peft, processing_class=tok)
+    timer = make_timer()
+    trainer.add_callback(timer)
     wrapped = sorted({n.rsplit(".lora_A", 1)[0] for n, _ in trainer.model.named_modules() if n.endswith("lora_A")})
     leaked = [n for n in wrapped if any(k in n for k in EXCLUDE)]
     if not wrapped or leaked:
         raise GateError(f"LoRA wrapped {len(wrapped)} modules, {len(leaked)} of them non-text: {leaked[:5]}")
     trainer.train()
     trainer.save_model(str(out_dir))
+    estimate = None
+    if args.smoke and timer.durations:
+        import statistics
+        per_step = statistics.median(timer.durations[1:] or timer.durations)   # skip the warm-up step
+        total_steps = math.ceil(len(train) * tc["epochs"] / (tc["per_device_batch_size"] * tc["grad_accum"]))
+        estimate = round(per_step * total_steps * 1.1 / 3600, 2)   # +10% for periodic validation
+        (RESULTS / "train_estimate.json").write_text(json.dumps(
+            {"seconds_per_step": round(per_step, 1), "total_steps": total_steps, "estimated_hours": estimate,
+             "fast_kernels": kernels, "limit_hours": tc["max_hours"]}, indent=1))
+        print(f"full training estimate: {estimate} h ({total_steps} steps at {per_step:.1f} s); fast kernels {kernels}")
+        if estimate > tc["max_hours"]:
+            raise GateError(f"full training would take about {estimate} h, over the {tc['max_hours']} h limit. "
+                            f"Fast DeltaNet kernels: {kernels}. Install them or change the plan before training.")
 
     history = trainer.state.log_history
     prov = {"base_model": m["hf_id"], "loader": loader, "seed": cfg["seed"], "git_commit": git_commit(),
             "train_config": tc, "lora_target_pattern": TARGET_MODULES, "lora_modules": wrapped,
-            "chat_template_kwargs": kwargs, "n_train": len(train), "n_val": len(val), "dropped_too_long": d1 + d2,
+            "fast_kernels": kernels, "chat_template_kwargs": kwargs, "n_train": len(train), "n_val": len(val), "dropped_too_long": d1 + d2,
             "final_train_loss": next((h["loss"] for h in reversed(history) if "loss" in h), None),
             "final_eval_loss": next((h["eval_loss"] for h in reversed(history) if "eval_loss" in h), None)}
     (RESULTS / ("loss_history_smoke.json" if args.smoke else "loss_history.json")).write_text(json.dumps(history, indent=1))

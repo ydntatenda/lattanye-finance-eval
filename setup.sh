@@ -10,6 +10,9 @@ python -m pip install --upgrade pip
 python -m pip install -U --pre vllm --extra-index-url https://wheels.vllm.ai/nightly
 python -m pip install -U transformers
 python -m pip install -r requirements.txt
+# fast kernels for Qwen3.5's Gated DeltaNet layers; without them training falls back to a much slower path
+python -m pip install -U flash-linear-attention || echo "WARNING: flash-linear-attention did not install"
+python -m pip install --no-build-isolation causal-conv1d || echo "WARNING: causal-conv1d did not install"
 
 # If this transformers release does not know qwen3_5 yet, use the main branch, as the card recommends.
 if ! python -m lfe.verify --model-support-only; then

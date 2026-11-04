@@ -419,7 +419,7 @@ def test_probe_writes_nothing(tmp_path):
                        cwd=ROOT, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "probe passed" in r.stdout and r.stdout.count("score ") == 5
-    assert not (tmp_path / "results_dryrun" / "results.csv").exists()
+    assert not (tmp_path / "results_dryrun" / "runs").exists()
     assert "serve_smoke" in (ROOT / "run_all.sh").read_text().split("step train ")[0]
 
 
@@ -487,7 +487,7 @@ def test_serving_falls_back_to_merged_weights(tmp_path):
     # eval_adapted follows the same path, merging the full adapter
     _run(tmp_path, "lfe.run_eval", "--model", "adapted", "--dry-run", fail_lora=True)
     assert (tmp_path / "merged" / "adapter" / "MERGED.json").exists()
-    rows = (tmp_path / "results_dryrun" / "results.csv").read_text()
+    rows = (tmp_path / "results_dryrun" / "runs" / "qwen3.5-4b-lattanye-lora.csv").read_text()
     assert "merge_and_unload" in rows
     prov = json.loads((tmp_path / "adapter" / "PROVENANCE.json").read_text())
     assert prov["serving_path"] == "merged" and prov["hub_commit"] == "abc123"
@@ -561,3 +561,36 @@ def test_three_task_suite_still_meets_300():
 def test_hf_cache_on_the_volume():
     for f in ["setup.sh", "run_all.sh"]:
         assert 'export HF_HOME="${HF_HOME:-$PWD/.hf_cache}"' in (ROOT / f).read_text()
+
+
+# ---------- shorter run: background GPT-5.5, per-model CSVs, training time guard ----------
+
+def test_frontier_runs_in_background_and_is_awaited():
+    s = (ROOT / "run_all.sh").read_text()
+    bg = s.index("--model frontier_fewshot )")
+    assert s.index("&\nFRONTIER_PID=$!") > bg
+    assert bg < s.index("step eval_base") < s.index('wait "$FRONTIER_PID"') < s.index("step report")
+
+
+def test_report_combines_per_model_csvs(tmp_path):
+    env = {**os.environ, "LFE_DATA_ROOT": str(tmp_path), "PYTHONPATH": str(ROOT)}
+    _setup_serving(tmp_path)
+    for args in (["lfe.run_eval", "--model", "adapted", "--adapter-path", "adapter_smoke", "--probe", "3", "--dry-run"],
+                 ["lfe.run_eval", "--model", "base", "--dry-run"], ["lfe.run_eval", "--model", "frontier", "--dry-run"],
+                 ["lfe.run_eval", "--model", "adapted", "--dry-run"], ["lfe.report", "--dry-run"]):
+        r = subprocess.run([sys.executable, "-m", *args], cwd=ROOT, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    d = tmp_path / "results_dryrun"
+    assert len(list((d / "runs").glob("*.csv"))) == 3
+    combined = (d / "results.csv").read_text().splitlines()
+    per_model = sum(len(p.read_text().splitlines()) - 1 for p in (d / "runs").glob("*.csv"))
+    assert len(combined) - 1 == per_model
+
+
+def test_training_time_guard_and_kernels_configured():
+    from lfe.common import load_config
+    assert load_config()["train"]["max_hours"] == 6
+    setup = (ROOT / "setup.sh").read_text()
+    assert "flash-linear-attention" in setup and "causal-conv1d" in setup
+    train = (ROOT / "lfe" / "train_lora.py").read_text()
+    assert "estimated_hours" in train and "max_hours" in train

@@ -8,8 +8,9 @@ merge_and_unload) and serves the merged model with no LoRA, in language-model-on
 path that worked is saved to serving_path.json and eval_adapted uses the same path.
 
 Each setting runs once on the full suite, plus three runs on a fixed random sample of
-tasks to measure variance. Rows are appended to results/results.csv; raw replies are kept
-in results/replies/. A setting that already has rows is skipped, so reruns resume.
+tasks to measure variance. Rows are written to results/runs/<model>.csv (one file per model, so
+models can run at the same time); the report combines them into results/results.csv. Raw
+replies are kept in results/replies/. A setting that already has rows is skipped, so reruns resume.
 """
 from __future__ import annotations
 
@@ -203,7 +204,8 @@ def main(argv=None) -> int:
     name = NAMES[args.model]
     out = out_dir(args.dry_run)
     out.mkdir(exist_ok=True)
-    csv_path = out / "results.csv"
+    (out / "runs").mkdir(parents=True, exist_ok=True)
+    csv_path = out / "runs" / f"{name}.csv"
     done = existing(csv_path, name)
 
     sample = rng(cfg["seed"], "variance").sample(held, min(cfg["eval"]["variance_sample_size"], len(held)))
