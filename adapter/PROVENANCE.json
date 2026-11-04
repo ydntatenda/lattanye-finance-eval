@@ -160,5 +160,7 @@
  "final_train_loss": 0.006168221682310104,
  "final_eval_loss": 0.009027876891195774,
  "hub_repo": "ydntatenda/lattanye-finance-qwen-lora",
- "hub_commit": "5280447f4095630b93c70eb8c6ff1a82413876e4"
+ "hub_commit": "5280447f4095630b93c70eb8c6ff1a82413876e4",
+ "serving_path": "lora",
+ "serving_path_description": "LoRA adapter loaded by vLLM"
 }
