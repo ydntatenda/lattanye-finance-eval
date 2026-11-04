@@ -12,8 +12,8 @@ models:
     usd_per_1m_input_tokens: 5        # confirm against the published price on the run date
     usd_per_1m_output_tokens: 30
   gpu:
-    type: "A100 PCIe 80GB"         # RunPod Secure Cloud, CA-MTL-3; confirm usd_per_hour against the deploy screen
-    usd_per_hour: 1.79
+    type: "H100 80GB"                 # RunPod Secure Cloud, US; set the exact variant (SXM or PCIe) shown on the deploy screen
+    usd_per_hour: 2.89
 
 budget:
   max_openai_usd: 250
