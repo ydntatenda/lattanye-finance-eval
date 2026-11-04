@@ -1,0 +1,17 @@
+model,task_type,n_tasks,score,score_micro,serious_errors_per_1000,serious_errors_per_1000_answered,invalid_json_per_1000,truncated_per_1000,cost_per_1000_tasks_usd,api_errors
+qwen3.5-4b-base,t1_uifw,100,0.5,0.5,500.0,505.1,0.0,10.0,0.7537,0
+qwen3.5-4b-base,t3_budget,100,0.5082,0.5082,1000.0,1000.0,0.0,0.0,0.7537,0
+qwen3.5-4b-base,t4_payroll,100,0.1585,0.1585,580.0,1000.0,110.0,310.0,0.7537,0
+qwen3.5-4b-base,ALL,300,0.3889,0.3889,693.3,809.3,36.7,106.7,0.7537,0
+qwen3.5-4b-lattanye-lora,t1_uifw,100,0.97,0.97,30.0,30.0,0.0,0.0,0.3735,0
+qwen3.5-4b-lattanye-lora,t3_budget,100,0.9465,0.9465,540.0,540.0,0.0,0.0,0.3735,0
+qwen3.5-4b-lattanye-lora,t4_payroll,100,0.8458,0.8458,700.0,707.1,0.0,10.0,0.3735,0
+qwen3.5-4b-lattanye-lora,ALL,300,0.9207,0.9207,423.3,424.7,0.0,3.3,0.3735,0
+gpt-5.5-zeroshot,t1_uifw,100,1.0,1.0,0.0,0.0,0.0,0.0,5.5897,0
+gpt-5.5-zeroshot,t3_budget,100,1.0,1.0,0.0,0.0,0.0,0.0,31.2246,0
+gpt-5.5-zeroshot,t4_payroll,100,1.0,1.0,0.0,0.0,0.0,0.0,115.6505,0
+gpt-5.5-zeroshot,ALL,300,1.0,1.0,0.0,0.0,0.0,0.0,50.8216,0
+gpt-5.5-3shot,t1_uifw,100,1.0,1.0,0.0,0.0,0.0,0.0,9.027,0
+gpt-5.5-3shot,t3_budget,100,1.0,1.0,0.0,0.0,0.0,0.0,37.0947,0
+gpt-5.5-3shot,t4_payroll,100,0.89,0.89,0.0,0.0,110.0,0.0,162.5074,11
+gpt-5.5-3shot,ALL,300,0.9633,0.9633,0.0,0.0,36.7,0.0,69.5431,11
