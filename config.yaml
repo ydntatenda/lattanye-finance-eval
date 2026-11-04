@@ -24,6 +24,11 @@ hub:
 sources:
   municipal_money_api: "https://municipaldata.treasury.gov.za/api"
   etenders_ocds_api: "https://ocds-api.etenders.gov.za/api/OCDSReleases"
+  # The eTenders API returned HTTP 500 on almost every request on 2026-11-04 (before any data
+  # was built), so the same publisher's data comes from the OCP Data Registry bulk files.
+  etenders_source: registry           # registry or api
+  ocds_registry_url: "https://data.open-contracting.org/en/publication/143/download?name={period}.jsonl.gz"
+  ocds_registry_periods: [2023, 2024, 2025, 2026]   # awards dated in the window below are kept
   ocds_date_from: "2023-04-01"
   ocds_date_to: "2025-03-31"
 

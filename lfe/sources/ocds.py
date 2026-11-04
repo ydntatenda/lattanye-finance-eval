@@ -1,4 +1,10 @@
-"""Client for National Treasury's eTenders OCDS releases API. Cached under raw/ocds/.
+"""National Treasury eTenders OCDS data. Cached under raw/ocds/ and raw/ocds_registry/.
+
+Two routes to the same publisher's data:
+- registry (default): the Open Contracting Partnership Data Registry's bulk files of the
+  National Treasury eTenders publication (PDDL licence), downloaded once per year file.
+  Used because the eTenders API returned HTTP 500 on almost every request on 2026-11-04.
+- api: the eTenders OCDS releases API directly, with the splitting described below.
 
 The API returns HTTP 500 for many requests, most often when a date window or page is large.
 So a window that fails is split in half, down to a single day, and a single day that still
@@ -100,3 +106,67 @@ def releases(api: str, d_from: str, d_to: str) -> list[dict]:
                         f"(limit {MAX_FAILED_DAY_SHARE:.0%}); see raw/ocds/failed_days.json")
     print(f"eTenders OCDS: {len(out)} releases, {len(failed)} of {days} days could not be fetched")
     return out
+
+
+# ---------- OCP Data Registry bulk files ----------
+
+KEEP = ("ocid", "date", "buyer", "tender", "awards")
+
+
+def _download(url: str, path) -> None:
+    if path.exists() and path.stat().st_size > 0:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    last = None
+    for attempt in range(ATTEMPTS):
+        try:
+            with SESSION.get(url, stream=True, timeout=300) as r:
+                r.raise_for_status()
+                with open(tmp, "wb") as f:
+                    for chunk in r.iter_content(1 << 20):
+                        f.write(chunk)
+            tmp.rename(path)
+            return
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(5 * (attempt + 1))
+    raise RequestFailed(f"OCP Data Registry download failed {ATTEMPTS} times: {url} ({last})")
+
+
+def _in_range(rel: dict, a: str, b: str) -> bool:
+    """A release counts when any award date falls inside the window (dates compared as YYYY-MM-DD)."""
+    return any(a <= str((aw or {}).get("date") or "")[:10] <= b for aw in rel.get("awards") or [])
+
+
+def registry_releases(url_template: str, periods, d_from: str, d_to: str, limit: int | None = None) -> list[dict]:
+    """Releases with an award dated d_from..d_to from the registry's per-year JSON Lines files."""
+    import gzip
+    out = []
+    for period in periods:
+        path = RAW / "ocds_registry" / f"{period}.jsonl.gz"
+        _download(url_template.format(period=period), path)
+        n = 0
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                obj = json.loads(line)
+                # each line is normally one compiled release; accept a release package too
+                rels = obj["releases"] if "releases" in obj and "ocid" not in obj else [obj]
+                for rel in rels:
+                    n += 1
+                    if _in_range(rel, d_from, d_to):
+                        out.append({k: rel.get(k) for k in KEEP})
+                        if limit and len(out) >= limit:
+                            return out
+        print(f"OCP Data Registry {period}: {n} releases read, {len(out)} kept so far")
+    return out
+
+
+def load_releases(src: dict) -> list[dict]:
+    """The releases build_datasets uses, from whichever route config.yaml names."""
+    if src.get("etenders_source", "registry") == "registry":
+        return registry_releases(src["ocds_registry_url"], src["ocds_registry_periods"],
+                                 src["ocds_date_from"], src["ocds_date_to"])
+    return releases(src["etenders_ocds_api"], src["ocds_date_from"], src["ocds_date_to"])

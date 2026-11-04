@@ -672,3 +672,26 @@ def test_ocds_splits_failing_windows_and_records_failed_days(tmp_path, monkeypat
     with pytest.raises(GateError):
         ocds.releases("api", "2024-01-01", "2024-01-07")
     assert json.loads((tmp_path / "ocds" / "failed_days.json").read_text())["failed"] == ["2024-01-03"]
+
+
+def test_ocds_registry_bulk_files_filtered_by_award_date(tmp_path, monkeypatch):
+    import gzip
+    from lfe.sources import ocds
+    from lfe.tasks.t3_procurement import flatten_release
+    monkeypatch.setattr(ocds, "RAW", tmp_path)
+    rel = lambda ocid, d: {"ocid": ocid, "date": "2026-01-01T00:00:00Z", "buyer": {"id": "B1", "name": "Dept"},
+                           "tender": {"tenderPeriod": {"startDate": "2023-05-01", "endDate": "2023-05-20"}},
+                           "awards": [{"date": d, "value": {"amount": 500000}, "suppliers": [{"id": "S1", "name": "Co"}]}],
+                           "parties": [{"big": "x" * 100}]}
+    (tmp_path / "ocds_registry").mkdir()
+    with gzip.open(tmp_path / "ocds_registry" / "2023.jsonl.gz", "wt") as f:
+        f.write(json.dumps(rel("ocds-a", "2023-06-01T00:00:00Z")) + "\n")
+        f.write(json.dumps(rel("ocds-b", "2022-12-01T00:00:00Z")) + "\n")      # before the window
+        f.write(json.dumps({"releases": [rel("ocds-c", "2024-02-01")]}) + "\n")  # package form
+    monkeypatch.setattr(ocds, "_download", lambda url, path: None)            # file already cached
+    src = {"etenders_source": "registry", "ocds_registry_url": "u{period}", "ocds_registry_periods": [2023],
+           "ocds_date_from": "2023-04-01", "ocds_date_to": "2025-03-31"}
+    rels = ocds.load_releases(src)
+    assert [r["ocid"] for r in rels] == ["ocds-a", "ocds-c"]
+    assert "parties" not in rels[0]                                            # only the fields the task needs are kept
+    assert len(flatten_release(rels[0])) == 1
