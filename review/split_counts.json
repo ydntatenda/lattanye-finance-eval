@@ -1,0 +1,14 @@
+{
+ "t4_payroll": {
+  "train": 1200,
+  "heldout": 100
+ },
+ "t1_uifw": {
+  "train": 1200,
+  "heldout": 100
+ },
+ "t3_budget": {
+  "train": 800,
+  "heldout": 100
+ }
+}

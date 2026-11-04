@@ -1,0 +1,11 @@
+{
+ "rule": "drop t2_audit if it has fewer than 80 held-out reports",
+ "t2_heldout_reports": 9,
+ "t2_build_error": null,
+ "t2_audit": "dropped",
+ "reported_task_types": [
+  "t1_uifw",
+  "t3_budget",
+  "t4_payroll"
+ ]
+}
