@@ -1,0 +1,8 @@
+{
+ "loader": "AutoModelForMultimodalLM",
+ "losses": [
+  0.5685306787490845,
+  0.6577407121658325
+ ],
+ "n_targets": 128
+}

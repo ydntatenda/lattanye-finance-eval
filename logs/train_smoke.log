@@ -1,0 +1,14 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/723 [00:00<?, ?it/s]Loading weights:   6%|▌         | 42/723 [00:00<00:01, 404.77it/s]Loading weights:  11%|█▏        | 83/723 [00:00<00:01, 374.58it/s]Loading weights:  17%|█▋        | 121/723 [00:00<00:01, 353.17it/s]Loading weights:  22%|██▏       | 159/723 [00:00<00:01, 360.27it/s]Loading weights:  27%|██▋       | 196/723 [00:00<00:01, 352.35it/s]Loading weights:  32%|███▏      | 232/723 [00:00<00:01, 349.24it/s]Loading weights:  38%|███▊      | 273/723 [00:00<00:01, 355.96it/s]Loading weights:  43%|████▎     | 309/723 [00:00<00:01, 348.92it/s]Loading weights:  48%|████▊     | 345/723 [00:00<00:01, 348.76it/s]Loading weights:  53%|█████▎    | 383/723 [00:01<00:00, 354.34it/s]Loading weights:  58%|█████▊    | 419/723 [00:01<00:00, 355.44it/s]Loading weights:  93%|█████████▎| 672/723 [00:01<00:00, 997.11it/s]Loading weights: 100%|██████████| 723/723 [00:01<00:00, 555.41it/s]
+loaded with AutoModelForMultimodalLM; LoRA targets: 32 full-attention projections, 96 FFN projections; vision, DeltaNet and MTP modules excluded
+WARNING: fast DeltaNet kernels missing {'fla': True, 'causal_conv1d': False}; training will be slow. The smoke run measures the speed and stops if full training would exceed train.max_hours.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/workspace/lattanye-finance-eval/lfe/train_lora.py", line 245, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/workspace/lattanye-finance-eval/lfe/train_lora.py", line 181, in main
+    sft = SFTConfig(
+          ^^^^^^^^^^
+TypeError: SFTConfig.__init__() got an unexpected keyword argument 'warmup_ratio'

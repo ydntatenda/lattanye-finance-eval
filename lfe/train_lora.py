@@ -182,7 +182,7 @@ def main(argv=None) -> int:
         output_dir=str(ROOT / "checkpoints"), num_train_epochs=tc["epochs"],
         max_steps=tc["smoke_steps"] if args.smoke else -1,
         per_device_train_batch_size=tc["per_device_batch_size"], gradient_accumulation_steps=tc["grad_accum"],
-        learning_rate=tc["learning_rate"], lr_scheduler_type="cosine", warmup_ratio=0.03,
+        learning_rate=tc["learning_rate"], lr_scheduler_type="cosine", warmup_steps=11,
         bf16=True, gradient_checkpointing=True, max_length=tc["max_seq_len"],
         completion_only_loss=True, logging_steps=5, eval_strategy="steps",
         eval_steps=5 if args.smoke else 100, save_strategy="no", seed=cfg["seed"], report_to="none",
