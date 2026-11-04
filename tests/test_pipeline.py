@@ -594,3 +594,11 @@ def test_training_time_guard_and_kernels_configured():
     assert "flash-linear-attention" in setup and "causal-conv1d" in setup
     train = (ROOT / "lfe" / "train_lora.py").read_text()
     assert "estimated_hours" in train and "max_hours" in train
+
+
+def test_gpu_can_be_set_at_deploy_time(monkeypatch):
+    from lfe.common import load_config
+    monkeypatch.setenv("LFE_GPU_TYPE", "A100 PCIe 80GB")
+    monkeypatch.setenv("LFE_GPU_USD_PER_HOUR", "1.79")
+    g = load_config()["models"]["gpu"]
+    assert (g["type"], g["usd_per_hour"]) == ("A100 PCIe 80GB", 1.79)

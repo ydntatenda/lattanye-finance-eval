@@ -73,6 +73,8 @@ def main(argv=None) -> int:
     if free_gb < 60:
         problems.append(f"only {free_gb:.0f} GB free where the repo lives; use a network volume of 100 GB or more "
                         "and clone the repo onto it (model, vLLM cache, checkpoints and any merged weights need the space)")
+    g = cfg["models"]["gpu"]
+    print(f"GPU recorded for cost figures: {g['type']} at ${g['usd_per_hour']}/hour")
     if not shutil.which("nvidia-smi"):
         problems.append("no GPU found (nvidia-smi missing)")
     else:

@@ -28,7 +28,14 @@ class GateError(RuntimeError):
 
 def load_config() -> dict:
     with open(ROOT / "config.yaml") as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    # The GPU actually rented can be set at deploy time without editing config.yaml:
+    # LFE_GPU_TYPE and LFE_GPU_USD_PER_HOUR override the defaults, so the report states what ran.
+    if os.environ.get("LFE_GPU_TYPE"):
+        cfg["models"]["gpu"]["type"] = os.environ["LFE_GPU_TYPE"]
+    if os.environ.get("LFE_GPU_USD_PER_HOUR"):
+        cfg["models"]["gpu"]["usd_per_hour"] = float(os.environ["LFE_GPU_USD_PER_HOUR"])
+    return cfg
 
 
 def unfilled(cfg: Any, prefix: str = "") -> list[str]:
