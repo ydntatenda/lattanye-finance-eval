@@ -2,6 +2,8 @@
 # One-time setup on a RunPod GPU pod (PyTorch template). Safe to rerun.
 set -euo pipefail
 cd "$(dirname "$0")"
+# keep model downloads on the same volume as the repo (the network volume), not the container disk
+export HF_HOME="${HF_HOME:-$PWD/.hf_cache}"
 
 python -m pip install --upgrade pip
 # Qwen3.5 (model type qwen3_5) needs recent vLLM and transformers. Install them as the model card says.

@@ -179,6 +179,29 @@ def build_t3(cfg) -> dict[str, list]:
     return out
 
 
+def apply_audit_rule(cfg, built: dict, t2_error: str | None = None) -> dict:
+    """Pre-registered rule: drop t2_audit entirely if it has too few held-out reports.
+    Decided in config before any model runs; the decision is written to datasets/decisions.json."""
+    threshold = cfg["tasks"]["t2_drop_if_heldout_below"]
+    if "t2_audit" not in built and t2_error is None:
+        return {}
+    n = len(built.get("t2_audit", {}).get("heldout", []))
+    decision = {"rule": f"drop t2_audit if it has fewer than {threshold} held-out reports",
+                "t2_heldout_reports": n, "t2_build_error": t2_error}
+    if n < threshold:
+        built.pop("t2_audit", None)
+        decision["t2_audit"] = "dropped"
+        decision["reported_task_types"] = sorted(built)
+        print(f"t2_audit dropped by the pre-registered rule: {n} held-out reports, below {threshold}"
+              + (f" (build error: {t2_error})" if t2_error else ""))
+    else:
+        decision["t2_audit"] = "kept"
+        decision["reported_task_types"] = sorted(built)
+    DATASETS.mkdir(parents=True, exist_ok=True)
+    (DATASETS / "decisions.json").write_text(json.dumps(decision, indent=1))
+    return decision
+
+
 def gate_and_write(cfg, built: dict[str, dict[str, list]]) -> None:
     problems = []
     for tt, splits in built.items():
@@ -235,6 +258,11 @@ Counts (train / held-out):
 
 def write_readme(counts: dict) -> None:
     lines = [README] + [f"- {tt}: {c.get('train', 0)} / {c.get('heldout', 0)}" for tt, c in counts.items()]
+    dp = DATASETS / "decisions.json"
+    if dp.exists():
+        d = json.loads(dp.read_text())
+        lines += ["", f"Pre-registered rule ({d['rule']}): t2_audit {d['t2_audit']} with {d['t2_heldout_reports']} "
+                  f"held-out reports." + (f" Build error: {d['t2_build_error']}" if d.get("t2_build_error") else "")]
     DATASETS.mkdir(exist_ok=True)
     (DATASETS / "README.md").write_text("\n".join(lines) + "\n")
 
@@ -245,7 +273,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     cfg = load_config()
     wanted = args.only or TASK_TYPES
-    built = {}
+    built, t2_error = {}, None
     if "t4_payroll" in wanted:
         built["t4_payroll"] = build_t4(cfg)
     if {"t1_uifw", "t2_audit"} & set(wanted):
@@ -254,9 +282,14 @@ def main(argv=None) -> int:
         if "t1_uifw" in wanted:
             built["t1_uifw"] = build_t1(cfg, mm)
         if "t2_audit" in wanted:
-            built["t2_audit"] = build_t2(cfg, mm)
+            try:
+                built["t2_audit"] = build_t2(cfg, mm)
+            except (GateError, RuntimeError) as e:
+                t2_error = str(e)[:300]
     if "t3_procurement" in wanted:
         built["t3_procurement"] = build_t3(cfg)
+    if "t2_audit" in wanted:
+        apply_audit_rule(cfg, built, t2_error)
     try:
         gate_and_write(cfg, built)
     except GateError as e:

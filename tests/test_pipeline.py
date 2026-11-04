@@ -513,3 +513,51 @@ def test_merged_weights_are_never_pushed():
     assert "upload_folder(folder_path=str(out_dir)" in train and "merged" not in train
     merge = (ROOT / "lfe" / "merge_adapter.py").read_text()
     assert "upload" not in merge.replace("never uploaded", "").replace('"uploaded": False', "")
+
+
+# ---------- pre-registered rule: drop t2_audit if it falls short ----------
+
+def _built(n_t2_heldout):
+    mk = lambda tt, n: [{"task_type": tt, "entity": f"{tt}{i}"} for i in range(n)]
+    return {"t1_uifw": {"train": mk("t1_uifw", 5), "heldout": mk("t1_uifw", 5)},
+            "t2_audit": {"train": mk("t2_audit", 5), "heldout": mk("t2_audit", n_t2_heldout)}}
+
+
+def test_audit_task_dropped_below_threshold(tmp_path, monkeypatch):
+    from lfe import build_datasets
+    from lfe.common import load_config
+    monkeypatch.setattr(build_datasets, "DATASETS", tmp_path)
+    cfg = load_config()
+    assert cfg["tasks"]["t2_drop_if_heldout_below"] == 80
+    built = _built(79)
+    d = build_datasets.apply_audit_rule(cfg, built)
+    assert d["t2_audit"] == "dropped" and "t2_audit" not in built
+    assert json.loads((tmp_path / "decisions.json").read_text())["t2_heldout_reports"] == 79
+
+
+def test_audit_task_kept_at_threshold(tmp_path, monkeypatch):
+    from lfe import build_datasets
+    from lfe.common import load_config
+    monkeypatch.setattr(build_datasets, "DATASETS", tmp_path)
+    built = _built(80)
+    assert build_datasets.apply_audit_rule(load_config(), built)["t2_audit"] == "kept" and "t2_audit" in built
+
+
+def test_audit_task_dropped_when_build_fails(tmp_path, monkeypatch):
+    from lfe import build_datasets
+    from lfe.common import load_config
+    monkeypatch.setattr(build_datasets, "DATASETS", tmp_path)
+    built = {"t1_uifw": _built(0)["t1_uifw"]}
+    d = build_datasets.apply_audit_rule(load_config(), built, t2_error="no report PDFs reachable")
+    assert d["t2_audit"] == "dropped" and d["t2_build_error"] == "no report PDFs reachable"
+
+
+def test_three_task_suite_still_meets_300():
+    from lfe.common import load_config
+    t = load_config()["tasks"]
+    assert t["t1_uifw"]["heldout"] + t["t3_procurement"]["heldout"] + t["t4_payroll"]["heldout"] >= 300
+
+
+def test_hf_cache_on_the_volume():
+    for f in ["setup.sh", "run_all.sh"]:
+        assert 'export HF_HOME="${HF_HOME:-$PWD/.hf_cache}"' in (ROOT / f).read_text()

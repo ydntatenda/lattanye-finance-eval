@@ -101,7 +101,7 @@ def chart(summary, path):
                     arrowprops={"arrowstyle": "->", "color": "#c8102e"})
     ax.set_xscale("log")
     ax.set_xlabel("Cost to run 1,000 held-out tasks (USD, log scale)")
-    ax.set_ylabel("Score (mean of the four task types, %)")
+    ax.set_ylabel("Score (mean across reported task types, %)")
     ax.set_ylim(0, 100)
     ax.grid(alpha=0.2)
     fig.tight_layout()
@@ -173,6 +173,8 @@ def main(argv=None) -> int:
     dates = sorted({r["date"][:10] for r in rows})
     notes = (d / "notes.md").read_text() if (d / "notes.md").exists() else ""
     serving = json.loads((d / "serving_path.json").read_text()) if (d / "serving_path.json").exists() else {}
+    decisions = json.loads((DATASETS / "decisions.json").read_text()) if (DATASETS / "decisions.json").exists() else {}
+    reported = sorted({r["task_type"] for r in rows})
 
     md = []
     if args.dry_run:
@@ -212,13 +214,18 @@ def main(argv=None) -> int:
                "projections and the FFN gate, up and down projections. Vision modules, DeltaNet projections and the "
                "multi-token-prediction head were not adapted. vLLM ran the model in language-model-only mode.", ""]
     md += ["## Data and splits", "", (DATASETS / "README.md").read_text() if (DATASETS / "README.md").exists() else "", "",
+           *([f"Pre-registered before any model ran: {decisions['rule']}. Result: t2_audit {decisions['t2_audit']} "
+              f"({decisions['t2_heldout_reports']} held-out reports). This report covers {len(reported)} task types: "
+              f"{', '.join(reported)}.", ""] if decisions else []),
            "## Graders and serious errors", "", (ROOT / "SERIOUS_ERRORS.md").read_text(), "",
            "Scores: numeric match within 0.5% (t1), exact class match (t2), mean F1 over flag types (t3, t4). "
-           "The overall score is the unweighted mean of the four task types.", "",
+           f"The overall score is the unweighted mean of the {len(reported)} task types reported.", "",
            "## Results", "", "### All task types", "", table(summary, "ALL"), ""]
     for tt in TASK_TYPES:
         if any(s["task_type"] == tt for s in summary):
             md += [f"### {tt}", "", table(summary, tt), ""]
+        elif decisions.get("t2_audit") == "dropped" and tt == "t2_audit":
+            md += [f"### {tt}", "", "Dropped before any model ran, under the pre-registered rule above.", ""]
         else:
             md += [f"### {tt}", "", "No results for this task type.", ""]
     md += ["![cost versus score](cost_vs_score.png)", "",

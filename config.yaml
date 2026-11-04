@@ -29,10 +29,15 @@ sources:
 
 tasks:
   # held-out targets are minimums; the run stops if a type falls short
-  t1_uifw:        {train: 1200, heldout: 80}
+  # held-out of 100 for t1, t3 and t4 keeps the suite at 300 or more even if t2 is dropped
+  t1_uifw:        {train: 1200, heldout: 100}
   t2_audit:       {train: 600,  heldout: 80}
-  t3_procurement: {train: 800,  heldout: 80}
-  t4_payroll:     {train: 1200, heldout: 80}
+  t3_procurement: {train: 800,  heldout: 100}
+  t4_payroll:     {train: 1200, heldout: 100}
+  # Pre-registered before any model runs: if t2_audit yields fewer than this many held-out
+  # reports (or cannot be built at all), it is dropped from training and evaluation, and the
+  # results report the other three task types.
+  t2_drop_if_heldout_below: 80
   heldout_fraction_of_entities: 0.2
   procurement:
     threshold_zar: 1000000            # competitive bidding threshold used in the rules

@@ -68,6 +68,11 @@ def main(argv=None) -> int:
     for var in ["OPENAI_API_KEY", "HF_TOKEN"]:
         if not os.environ.get(var):
             problems.append(f"environment variable {var} is not set")
+    free_gb = shutil.disk_usage(ROOT).free / 1e9
+    print(f"free disk where the repo lives: {free_gb:.0f} GB")
+    if free_gb < 60:
+        problems.append(f"only {free_gb:.0f} GB free where the repo lives; use a network volume of 100 GB or more "
+                        "and clone the repo onto it (model, vLLM cache, checkpoints and any merged weights need the space)")
     if not shutil.which("nvidia-smi"):
         problems.append("no GPU found (nvidia-smi missing)")
     else:

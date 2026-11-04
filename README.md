@@ -9,15 +9,20 @@ research, which used different data and methods.
 
 ## Run it
 
-On a RunPod A100 80GB or H100 pod (PyTorch template, 200 GB disk):
+On a RunPod A100 SXM 80GB pod (PyTorch template) with a network volume of 100 GB or more,
+mounted at /workspace. Clone onto the volume so downloads, checkpoints and any merged weights
+survive a restart; setup.sh and run_all.sh keep the Hugging Face cache in the repo folder.
 
 ```bash
-git clone https://github.com/<you>/lattanye-finance-eval.git && cd lattanye-finance-eval
+cd /workspace
+git clone https://github.com/ydntatenda/lattanye-finance-eval.git && cd lattanye-finance-eval
 export OPENAI_API_KEY=...   HF_TOKEN=...
-# fill every FILL in config.yaml: GPT-5.5 prices, GPU type and hourly rate, Hugging Face repo
-bash setup.sh               # installs, runs the offline tests, checks keys, GPU, model and remote
+bash setup.sh               # installs, runs the offline tests, checks keys, GPU, disk, model and remote
 bash run_all.sh             # runs everything; add --pause to stop after each phase
 ```
+
+Decided before any model runs (in config.yaml): GPT-5.5 spend is capped at $250, and if the
+audit task has fewer than 80 held-out reports it is dropped and the results cover three task types.
 
 `run_all.sh` resumes from the last finished step if it stops. A step that fails is retried once;
 a second failure, or any failed check, stops the run with the reason in `logs/`.

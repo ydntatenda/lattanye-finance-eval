@@ -12,3 +12,4 @@ adapter/*.bin
 .env
 # merged weights from the serving fallback stay local and are never committed or uploaded
 merged/
+.hf_cache/

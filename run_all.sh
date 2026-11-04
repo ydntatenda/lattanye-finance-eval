@@ -7,6 +7,8 @@
 #   bash run_all.sh --pause    # wait for Enter after each phase so you can review
 set -uo pipefail
 cd "$(dirname "$0")"
+# keep model downloads on the same volume as the repo (the network volume), not the container disk
+export HF_HOME="${HF_HOME:-$PWD/.hf_cache}"
 PAUSE=0; [[ "${1:-}" == "--pause" ]] && PAUSE=1
 mkdir -p .state logs
 

@@ -43,7 +43,8 @@ def main() -> int:
         usable = sum(1 for t in texts if t)
         lines.append(f"\nAuditor-General report PDFs: report link field = {url_key}; {usable} of {len(texts)} sampled PDFs have a text layer.")
         if not usable:
-            failures.append("No Auditor-General report PDF in the sample has extractable text")
+            lines.append("WARNING: no sampled Auditor-General PDF has extractable text. t2_audit will probably "
+                         "fall short and be dropped by the pre-registered rule.")
         lines.append("\nTerms: Municipal Money data is subject to https://municipaldata.treasury.gov.za/terms. Read them before publishing.")
     except Exception as e:  # noqa: BLE001
         failures.append(f"Municipal Money API unusable: {e}")
