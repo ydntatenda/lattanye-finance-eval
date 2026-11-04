@@ -200,7 +200,12 @@ def main(argv=None) -> int:
     if prov:
         md += [f"Adapter: {prov.get('hub_repo')} at commit {prov.get('hub_commit')}, code {prov.get('git_commit', '')[:12]}, "
                f"seed {prov.get('seed')}, {prov.get('n_train')} training and {prov.get('n_val')} validation examples, "
-               f"final train loss {prov.get('final_train_loss')}, final validation loss {prov.get('final_eval_loss')}.", ""]
+               f"final train loss {prov.get('final_train_loss')}, final validation loss {prov.get('final_eval_loss')}.", "",
+               f"Qwen3.5-4B is multimodal (a language model with a vision encoder; its text layers mix Gated DeltaNet "
+               f"and gated full-attention layers). It was loaded with {prov.get('loader')}. LoRA was applied to "
+               f"{len(prov.get('lora_modules', []))} text-model projections only: the full-attention q, k, v and o "
+               "projections and the FFN gate, up and down projections. Vision modules, DeltaNet projections and the "
+               "multi-token-prediction head were not adapted. vLLM ran the model in language-model-only mode.", ""]
     md += ["## Data and splits", "", (DATASETS / "README.md").read_text() if (DATASETS / "README.md").exists() else "", "",
            "## Graders and serious errors", "", (ROOT / "SERIOUS_ERRORS.md").read_text(), "",
            "Scores: numeric match within 0.5% (t1), exact class match (t2), mean F1 over flag types (t3, t4). "

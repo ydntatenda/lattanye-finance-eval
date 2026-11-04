@@ -16,7 +16,7 @@ models:
     usd_per_hour: 1.79
 
 budget:
-  max_openai_usd: 100
+  max_openai_usd: 250
 
 hub:
   hf_adapter_repo: "ydntatenda/lattanye-finance-qwen-lora"   # created private

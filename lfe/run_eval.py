@@ -58,7 +58,8 @@ def backend(cfg, which: str, dry: bool, adapter_path: str | None = None):
             if not Path(adapter, "adapter_config.json").exists():
                 raise GateError(f"{adapter} not found. Run training first.")
         b = VLLMBackend(cfg, adapter)
-        return b, cfg["models"]["base_qwen"]["hf_id"] + (" + adapter " + adapter_version() if adapter else "")
+        return b, (cfg["models"]["base_qwen"]["hf_id"] + (" + adapter " + adapter_version() if adapter else "")
+                   + f" [{b.mode}]")
     from .models import OpenAIBackend
     return OpenAIBackend(cfg), cfg["models"]["frontier"]["openai_model"]
 

@@ -1,5 +1,6 @@
-vllm>=0.10
-transformers>=4.56
+# vllm and transformers are installed by setup.sh the way the Qwen3.5 model card says
+# (vLLM nightly, newest transformers), because Qwen3.5 needs very recent releases.
+# The exact versions used are pinned afterwards in requirements.lock.txt.
 trl>=0.20
 peft>=0.17
 datasets>=3.0

@@ -312,11 +312,84 @@ def test_invalid_json_without_truncation_is_counted_as_invalid():
 def test_lora_targets_exclude_non_text_modules():
     import re
     from lfe.train_lora import TARGET_MODULES
-    assert re.fullmatch(TARGET_MODULES, "model.layers.0.self_attn.q_proj")
+    assert re.fullmatch(TARGET_MODULES, "model.layers.3.self_attn.q_proj")
     assert re.fullmatch(TARGET_MODULES, "model.language_model.layers.5.mlp.down_proj")
     for n in ["model.visual.blocks.0.mlp.down_proj", "model.vision_tower.layers.0.self_attn.q_proj",
-              "model.multi_modal_projector.linear_1", "lm_head"]:
-        assert not re.fullmatch(TARGET_MODULES, n)
+              "model.multi_modal_projector.linear_1", "lm_head",
+              "model.language_model.layers.0.linear_attn.in_proj_qkvz", "model.language_model.layers.0.linear_attn.out_proj",
+              "mtp.layers.0.self_attn.q_proj", "mtp.layers.0.mlp.up_proj", "model.visual.merger.mlp.gate_proj"]:
+        assert not re.fullmatch(TARGET_MODULES, n), n
+
+
+def test_lora_targets_on_qwen35_layout():
+    """8 repeats of (3 DeltaNet + FFN, then 1 gated attention + FFN), plus a vision tower and MTP head."""
+    from lfe.train_lora import selected_modules
+    names = []
+    for i in range(32):
+        p = f"model.language_model.layers.{i}"
+        if i % 4 == 3:
+            names += [f"{p}.self_attn.{x}" for x in ("q_proj", "k_proj", "v_proj", "o_proj", "q_norm")]
+        else:
+            names += [f"{p}.linear_attn.{x}" for x in ("in_proj_qkvz", "in_proj_ba", "out_proj", "conv1d")]
+        names += [f"{p}.mlp.{x}" for x in ("gate_proj", "up_proj", "down_proj")]
+    names += [f"model.visual.blocks.{j}.attn.qkv" for j in range(4)] + [f"model.visual.blocks.{j}.mlp.up_proj" for j in range(4)]
+    names += ["mtp.layers.0.self_attn.q_proj", "mtp.layers.0.mlp.down_proj", "lm_head"]
+    sel = selected_modules(names)
+    assert sum(".self_attn." in n for n in sel) == 8 * 4
+    assert sum(".mlp." in n for n in sel) == 32 * 3
+    assert not any(k in n for n in sel for k in ("linear_attn", "visual", "mtp", "lm_head"))
+
+
+def test_vllm_runs_language_model_only(monkeypatch):
+    import types
+    calls = []
+
+    class FakeLLM:
+        def __init__(self, **kw):
+            if "language_model_only" in kw and fake.reject:
+                raise TypeError("__init__() got an unexpected keyword argument 'language_model_only'")
+            calls.append(kw)
+
+        def get_tokenizer(self):
+            return None
+
+    fake = types.SimpleNamespace(reject=False)
+    vllm = types.ModuleType("vllm")
+    vllm.LLM, vllm.SamplingParams = FakeLLM, lambda **kw: kw
+    lora = types.ModuleType("vllm.lora.request")
+    lora.LoRARequest = lambda *a: a
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    monkeypatch.setitem(sys.modules, "vllm.lora", types.ModuleType("vllm.lora"))
+    monkeypatch.setitem(sys.modules, "vllm.lora.request", lora)
+    from lfe.common import load_config
+    from lfe.models import VLLMBackend
+    b = VLLMBackend(load_config(), "adapter_smoke")
+    assert calls[-1]["language_model_only"] is True and calls[-1]["enable_lora"] and b.mode == "language-model-only"
+    fake.reject = True
+    b = VLLMBackend(load_config(), None)
+    assert calls[-1]["limit_mm_per_prompt"] == {"image": 0, "video": 0} and "disabled" in b.mode
+
+
+def test_forward_check_runs_before_smoke_training():
+    s = (ROOT / "run_all.sh").read_text()
+    assert s.index("--forward-check") < s.index("train_lora --smoke") < s.index("serve_smoke") < s.index("step train ")
+
+
+def test_verify_flags_unsupported_model(monkeypatch):
+    import types
+    tf = types.ModuleType("transformers")
+    tf.__version__ = "0.0-test"
+    tf.AutoConfig = types.SimpleNamespace(from_pretrained=lambda _id: types.SimpleNamespace(model_type="qwen3", architectures=["X"]))
+    monkeypatch.setitem(sys.modules, "transformers", tf)
+    vl = types.ModuleType("vllm")
+    vl.__version__ = "0.0-test"
+    vl.ModelRegistry = types.SimpleNamespace(get_supported_archs=lambda: ["Y"])
+    monkeypatch.setitem(sys.modules, "vllm", vl)
+    from lfe.verify import model_support
+    problems = model_support("Qwen/Qwen3.5-4B")
+    assert any("expected qwen3_5" in p for p in problems)
+    assert any("multimodal model loader" in p for p in problems)
+    assert any("does not support" in p for p in problems)
 
 
 def test_probe_writes_nothing(tmp_path):
@@ -345,6 +418,7 @@ def test_env_snapshot(tmp_path):
     subprocess.run([sys.executable, "-m", "lfe.env_snapshot"], cwd=ROOT, env=env, check=True, capture_output=True)
     text = (tmp_path / "results" / "environment.txt").read_text()
     assert "## nvidia-smi" in text and "## pip freeze" in text and "pyyaml" in text.lower()
+    assert "pyyaml" in (tmp_path / "requirements.lock.txt").read_text().lower()
     setup = (ROOT / "setup.sh").read_text()
     assert "lfe.env_snapshot" in setup and "git commit" in setup
 
@@ -360,3 +434,4 @@ def test_config_values():
     assert (g["type"], g["usd_per_hour"]) == ("A100 SXM 80GB", 1.79)
     assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora"
     assert cfg["eval"]["frontier_reasoning_effort"] == "medium"
+    assert cfg["budget"]["max_openai_usd"] == 250

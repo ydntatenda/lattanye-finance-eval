@@ -14,12 +14,48 @@ import sys
 from .common import ROOT, load_config, unfilled
 
 
+def model_support(hf_id: str) -> list[str]:
+    """Can the installed transformers and vLLM load this Qwen3.5 checkpoint? Returns problems."""
+    problems = []
+    versions = {}
+    for pkg in ("transformers", "vllm", "peft", "trl"):
+        try:
+            versions[pkg] = __import__(pkg).__version__
+        except Exception as e:  # noqa: BLE001
+            versions[pkg] = f"not importable ({e})"
+    print("installed: " + ", ".join(f"{k} {v}" for k, v in versions.items()))
+    try:
+        from transformers import AutoConfig
+        conf = AutoConfig.from_pretrained(hf_id)
+        print(f"model type {conf.model_type}, architectures {conf.architectures}")
+        if not str(conf.model_type).startswith("qwen3_5"):
+            problems.append(f"{hf_id} reports model type {conf.model_type}, expected qwen3_5")
+        import transformers
+        if not any(hasattr(transformers, c) for c in ("AutoModelForMultimodalLM", "AutoModelForImageTextToText")):
+            problems.append(f"transformers {versions['transformers']} has no multimodal model loader")
+        try:
+            from vllm import ModelRegistry
+            archs = set(ModelRegistry.get_supported_archs())
+            missing = [a for a in (conf.architectures or []) if a not in archs]
+            if missing:
+                problems.append(f"vLLM {versions['vllm']} does not support {missing}; install the nightly build")
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"could not check vLLM support: {e}")
+    except Exception as e:  # noqa: BLE001
+        problems.append(f"transformers {versions['transformers']} cannot read {hf_id}'s config "
+                        f"(qwen3_5 probably unknown to this release): {e}")
+    return problems
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--model-support-only", action="store_true")
     args = ap.parse_args(argv)
     cfg = load_config()
     problems = []
+    if args.model_support_only:
+        return report(model_support(cfg["models"]["base_qwen"]["hf_id"]))
 
     missing = unfilled(cfg)
     if missing:
@@ -43,13 +79,7 @@ def main(argv=None) -> int:
     except Exception:  # noqa: BLE001
         problems.append("no git remote 'origin'; results could not be pushed after each phase")
 
-    try:
-        from transformers import AutoConfig, AutoTokenizer
-        AutoConfig.from_pretrained(cfg["models"]["base_qwen"]["hf_id"])
-        AutoTokenizer.from_pretrained(cfg["models"]["base_qwen"]["hf_id"])
-        print(f"base model found: {cfg['models']['base_qwen']['hf_id']}")
-    except Exception as e:  # noqa: BLE001
-        problems.append(f"cannot load {cfg['models']['base_qwen']['hf_id']}: {e}")
+    problems += model_support(cfg["models"]["base_qwen"]["hf_id"])
     try:
         from huggingface_hub import HfApi
         who = HfApi().whoami()

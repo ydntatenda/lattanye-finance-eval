@@ -9,7 +9,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
-from .common import RESULTS, ROOT
+from .common import DATA_ROOT, RESULTS, ROOT
 
 
 def _run(cmd: list[str]) -> str:
@@ -29,6 +29,8 @@ def main() -> int:
     ]
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "environment.txt").write_text("\n".join(parts) + "\n")
+    # exact versions of everything installed, so the run can be reproduced
+    (DATA_ROOT / "requirements.lock.txt").write_text(_run([sys.executable, "-m", "pip", "freeze"]) + "\n")
     print(f"wrote {RESULTS / 'environment.txt'}")
     return 0
 

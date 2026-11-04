@@ -28,9 +28,20 @@ class VLLMBackend:
 
         self.cfg = cfg
         m = cfg["models"]["base_qwen"]
-        self.llm = LLM(model=m["hf_id"], max_model_len=cfg["eval"]["max_model_len"], seed=cfg["seed"],
-                       enable_lora=adapter_path is not None, max_lora_rank=cfg["train"]["lora_r"],
-                       gpu_memory_utilization=0.9)
+        common = dict(model=m["hf_id"], max_model_len=cfg["eval"]["max_model_len"], seed=cfg["seed"],
+                      enable_lora=adapter_path is not None, max_lora_rank=cfg["train"]["lora_r"],
+                      gpu_memory_utilization=0.9)
+        # Qwen3.5-4B is multimodal; run it in language-model-only mode so the vision encoder is skipped.
+        try:
+            self.llm = LLM(**common, language_model_only=True)
+            self.mode = "language-model-only"
+        except TypeError as e:
+            if "language_model_only" not in str(e):
+                raise
+            # older engine without that argument: the equivalent is allowing zero images and videos
+            self.llm = LLM(**common, limit_mm_per_prompt={"image": 0, "video": 0})
+            self.mode = "multimodal inputs disabled (limit_mm_per_prompt=0)"
+        print(f"vLLM loaded {m['hf_id']} in {self.mode} mode")
         self.params = SamplingParams(temperature=cfg["eval"]["temperature"], max_tokens=MAX_TOKENS, seed=cfg["seed"])
         self.lora = LoRARequest("lattanye", 1, adapter_path) if adapter_path else None
         self.kwargs = m.get("chat_template_kwargs") or {}

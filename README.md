@@ -26,11 +26,26 @@ a second failure, or any failed check, stops the run with the reason in `logs/`.
 
 | Phase | Steps | Automatic checks |
 |---|---|---|
-| 0 | `lfe.verify` | config filled, keys work, GPU present, base model loads, GPT-5.5 available, git remote set |
+| 0 | `lfe.verify` | config filled, keys work, GPU present, installed transformers and vLLM support qwen3_5, GPT-5.5 available, git remote set |
 | 1 | `lfe.check_sources`, `lfe.build_datasets`, `lfe.leakage` | every source usable; at least 300 held-out and 2,000 to 5,000 training tasks; no entity in both splits; no near-duplicate inputs |
 | 2 | `lfe.run_eval` for base, GPT-5.5 zero-shot, GPT-5.5 3-shot | every prompt fits the context; OpenAI spend stays under the cap |
-| 3 | `lfe.train_lora --smoke`, then `lfe.train_lora` | 10-step smoke run first; adapter pushed to the private Hugging Face repo and confirmed |
+| 3 | `lfe.train_lora --forward-check`, `--smoke`, the `serve_smoke` probe, then `lfe.train_lora` | text-only loss works on 2 examples; LoRA wraps only text attention and FFN projections; 10-step smoke run; vLLM serves the smoke adapter in language-model-only mode on 5 tasks; adapter pushed to the private Hugging Face repo and confirmed |
 | 4 | `lfe.run_eval --model adapted`, `lfe.report` | report refuses mock rows |
+
+## Qwen3.5-4B specifics
+
+Qwen3.5-4B is multimodal: a language model with a vision encoder, whose text layers repeat
+three Gated DeltaNet layers then one gated full-attention layer. So:
+
+- `setup.sh` installs vLLM nightly and the newest transformers, as the model card says, falls back
+  to transformers main if the release cannot read `qwen3_5`, and pins what it installed in
+  `requirements.lock.txt`.
+- LoRA targets only the text model's full-attention q/k/v/o and FFN gate/up/down projections.
+  Vision modules, DeltaNet projections and the MTP head are excluded. The full module list is
+  written to `results/model_modules.txt`, and the adapted list to `adapter/PROVENANCE.json`.
+- The model is loaded the way the card does (`AutoModelForMultimodalLM`), and a text-only
+  forward pass with loss is checked on 2 examples before any training.
+- vLLM runs in language-model-only mode so the vision encoder is skipped.
 
 ## What to read when it finishes
 
