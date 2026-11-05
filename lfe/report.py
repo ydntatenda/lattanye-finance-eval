@@ -242,7 +242,8 @@ def main(argv=None) -> int:
                + " The unmerged adapter is what was pushed to Hugging Face; merged weights were kept local.", ""]
     if prov:
         md += [f"Adapter: {prov.get('hub_repo')} at commit {prov.get('hub_commit')}, code {prov.get('git_commit', '')[:12]}, "
-               f"seed {prov.get('seed')}, {prov.get('n_train')} training and {prov.get('n_val')} validation examples, "
+               f"seed {prov.get('seed')}, {prov.get('n_train')} training and {prov.get('n_val')} validation examples "
+               f"({prov.get('dropped_too_long', 0)} longer than {cfg['train']['max_seq_len']} tokens were left out), "
                f"final train loss {prov.get('final_train_loss')}, final validation loss {prov.get('final_eval_loss')}.", "",
                f"Qwen3.5-4B is multimodal (a language model with a vision encoder; its text layers mix Gated DeltaNet "
                f"and gated full-attention layers). It was loaded with {prov.get('loader')}. LoRA was applied to "

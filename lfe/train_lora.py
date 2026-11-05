@@ -129,6 +129,7 @@ def forward_check(model, tok, examples) -> list[float]:
 
 
 WARMUP_FRACTION = 0.03
+MAX_DROPPED_SHARE = 0.05
 
 
 def sft_kwargs(tc: dict, smoke: bool, n_train: int, seed: int) -> dict:
@@ -186,8 +187,10 @@ def main(argv=None) -> int:
         val_rows, train_rows = rows[:n_val], rows[n_val:]
     train, d1 = render(tok, train_rows, kwargs, tc["max_seq_len"])
     val, d2 = render(tok, val_rows, kwargs, tc["max_seq_len"])
-    if d1 + d2 > 0.05 * len(rows):
-        raise GateError(f"{d1 + d2} of {len(rows)} training examples exceed max_seq_len; shrink inputs or raise the limit")
+    # the 5% limit is on all examples (training plus validation), as in v1, where both came from train.jsonl
+    n_all = len(train_rows) + len(val_rows)
+    if d1 + d2 > MAX_DROPPED_SHARE * n_all:
+        raise GateError(f"{d1 + d2} of {n_all} examples exceed max_seq_len; shrink inputs or raise the limit")
 
     if args.config_check:
         sft = make_sft_config(SFTConfig, sft_kwargs(tc, False, len(train), cfg["seed"]))

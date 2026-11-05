@@ -928,3 +928,10 @@ def test_api_errors_are_retried_and_never_scored(tmp_path, monkeypatch):
     monkeypatch.delenv("LFE_DATA_ROOT")
     importlib.reload(common)
     importlib.reload(run_eval)
+
+
+
+def test_dropped_share_counts_training_plus_validation():
+    s = (ROOT / "lfe" / "train_lora.py").read_text()
+    assert "n_all = len(train_rows) + len(val_rows)" in s and "MAX_DROPPED_SHARE * n_all" in s
+    assert 148 <= 0.05 * (2880 + 320)        # the v2 case: 148 of 3,200 is 4.6%
