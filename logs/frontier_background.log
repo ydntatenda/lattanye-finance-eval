@@ -1,1 +1,10 @@
 == eval_frontier (attempt 1)
+gpt-5.5-zeroshot full: 300 tasks graded
+gpt-5.5-zeroshot var1: 60 tasks graded
+gpt-5.5-zeroshot var2: 60 tasks graded
+gpt-5.5-zeroshot var3: 60 tasks graded
+== eval_frontier_fewshot (attempt 1)
+gpt-5.5-3shot full: 300 tasks graded
+gpt-5.5-3shot var1: 60 tasks graded
+gpt-5.5-3shot var2: 60 tasks graded
+gpt-5.5-3shot var3: 60 tasks graded

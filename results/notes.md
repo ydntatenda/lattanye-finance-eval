@@ -1,0 +1,2 @@
+- gpt-5.5-zeroshot: the API rejected temperature, so it ran with the default.
+- gpt-5.5-3shot: the API rejected temperature, so it ran with the default.

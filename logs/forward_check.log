@@ -1,0 +1,1 @@
+STOPPED: 148 of 2880 training examples exceed max_seq_len; shrink inputs or raise the limit
