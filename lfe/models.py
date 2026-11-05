@@ -13,6 +13,11 @@ MAX_TOKENS = 8192            # Qwen, thinking off
 FRONTIER_MAX_TOKENS = 16000  # GPT-5.5: reasoning tokens count against this limit
 
 
+def qwen_max_tokens(cfg: dict) -> int:
+    """Qwen's output limit: config eval.qwen_max_tokens (v3: 16000, like GPT-5.5), else 8192 as in v1 and v2."""
+    return int(cfg["eval"].get("qwen_max_tokens", MAX_TOKENS))
+
+
 def with_fewshot(task: dict, shots: list[dict]) -> list[dict]:
     msgs = [task["messages"][0]]
     for s in shots:
@@ -44,13 +49,13 @@ class VLLMBackend:
             self.llm = LLM(**common, limit_mm_per_prompt={"image": 0, "video": 0})
             self.mode = "multimodal inputs disabled (limit_mm_per_prompt=0)"
         print(f"vLLM loaded {model_path or m['hf_id']} in {self.mode} mode")
-        self.params = SamplingParams(temperature=cfg["eval"]["temperature"], max_tokens=MAX_TOKENS, seed=cfg["seed"])
+        self.params = SamplingParams(temperature=cfg["eval"]["temperature"], max_tokens=qwen_max_tokens(cfg), seed=cfg["seed"])
         self.lora = LoRARequest("lattanye", 1, adapter_path) if adapter_path else None
         self.kwargs = m.get("chat_template_kwargs") or {}
         self.tok = self.llm.get_tokenizer()
 
     def check_lengths(self, tasks: list[dict]) -> None:
-        limit = self.cfg["eval"]["max_model_len"] - MAX_TOKENS
+        limit = self.cfg["eval"]["max_model_len"] - qwen_max_tokens(self.cfg)
         too_long = []
         for t in tasks:
             ids = self.tok.apply_chat_template(t["messages"], add_generation_prompt=True, tokenize=True, **self.kwargs)

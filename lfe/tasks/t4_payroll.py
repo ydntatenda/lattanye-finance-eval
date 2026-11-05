@@ -155,20 +155,26 @@ def generate(seed: int, index: int, settings: dict) -> dict:
         "payroll_csv": to_csv(pay_rows, pay_cols),
         "labels": labels,
         "n_employees": len(payroll),
-        "work": work_lines(hr, payroll, pay_month_end, labels),
+        "work": work_lines(hr, payroll, pay_month_end, labels, settings.get("work_sorted_lists", False)),
+        "sorted_lists": settings.get("work_sorted_lists", False),
         "formats": {"id": ids, "account": accts, "date": dates},
     }
 
 
-def work_lines(hr: list[dict], payroll: list[dict], pay_month_end: date, labels: dict) -> str:
+def work_lines(hr: list[dict], payroll: list[dict], pay_month_end: date, labels: dict, sorted_lists: bool = False) -> str:
     """The checks written out, computed by code from the same rules as the labels.
-    IDs and accounts are shown as digits only and dates in ISO form."""
+    IDs and accounts are shown as digits only and dates in ISO form. With sorted_lists (v3), every
+    paid ID number and account number is listed in sorted order first, so repeats sit next to each
+    other and the duplicate checks cover every row rather than only the ones noticed."""
     hr_by = {p["persal_no"]: p for p in hr}
     paid = {p["persal_no"] for p in payroll}
     start = pay_month_end.replace(day=1)
     out = [f"Pay period {start.isoformat()} to {pay_month_end.isoformat()}; {len(payroll)} paid, {len(hr)} on the HR register."]
     ghosts = labels["ghost_employees"]
     out.append("Paid but not on the HR register: " + (", ".join(ghosts) if ghosts else "none") + ".")
+    if sorted_lists:
+        out.append("All paid ID numbers, digits only, sorted: " + ", ".join(sorted(p["id_raw"] for p in payroll)) + ".")
+        out.append("All paid account numbers, digits only, sorted: " + ", ".join(sorted(p["acct_raw"] for p in payroll)) + ".")
     by_id: dict[str, list[str]] = {}
     for p in payroll:
         by_id.setdefault(p["id_raw"], []).append(p["persal_no"])
@@ -247,14 +253,22 @@ WORK_SPEC = ('Before the flags, write your checks in "work": list the PERSAL num
              "falls before the start of the pay period, and whether that person was paid.")
 
 
-def instructions(with_work: bool = False) -> str:
+SORTED_SPEC = ('Before the flags, write your checks in "work": list the PERSAL numbers paid but not on the HR register; '
+               "then every paid ID number, digits only, in sorted order; then every paid account number, digits only, "
+               "in sorted order; then, from those sorted lists, the ID numbers paid to more than one PERSAL number and "
+               "the accounts paid for more than one ID number; and every termination on the HR register with its date "
+               "in YYYY-MM-DD form, whether it falls before the start of the pay period, and whether that person was paid.")
+
+
+def instructions(with_work: bool = False, sorted_lists: bool = False) -> str:
     if not with_work:
         return INSTRUCTIONS
-    return INSTRUCTIONS.replace("Reply with only a JSON object:\n{", f"{WORK_SPEC}\n\nReply with only a JSON object:\n{{\"work\": \"...\", ")
+    spec = SORTED_SPEC if sorted_lists else WORK_SPEC
+    return INSTRUCTIONS.replace("Reply with only a JSON object:\n{", f"{spec}\n\nReply with only a JSON object:\n{{\"work\": \"...\", ")
 
 
 def to_task(case: dict, with_work: bool = False):
-    prompt = (f"{instructions(with_work)}\n\nDepartment: {case['department']}\nPay period end: {case['pay_period_end']}\n\n"
+    prompt = (f"{instructions(with_work, case.get('sorted_lists', False))}\n\nDepartment: {case['department']}\nPay period end: {case['pay_period_end']}\n\n"
               f"HR register:\n{case['hr_csv']}\nPayroll run:\n{case['payroll_csv']}")
     lab = case["labels"]
     counts = {k: len(v) for k, v in lab.items()}

@@ -1,12 +1,18 @@
 # Any value marked FILL must be set before run_all.sh will start.
 # The run refuses to compute or report costs from guessed prices.
 
-# v2 (2026-11-04): see PLAN_V2.md. v1 used seed 1234 and split salt "lfe-split"; its results are in v1/results/.
-seed: 20261105
-split_salt: "lfe-split-v2"            # fresh draw of held-out municipalities for v2
+# v3 (2026-11-04): see PLAN_V3.md. v1 (seed 1234, salt "lfe-split") is in v1/, v2 (seed 20261105, salt
+# "lfe-split-v2") is in v2/.
+seed: 20261106
+split_salt: "lfe-split-v3"            # fresh draw of held-out municipalities and payrolls for v3
 experiment:
-  version: v2
+  version: v3
   worked_answers: true                # training answers include a "work" field written by code
+  summary: >-
+    v3 changes from v2: payroll work lists every paid ID number and account number in sorted order before the
+    duplicate checks; 2,000 payroll training examples (v2: 1,200) with sizes up to 220 employees (v2: 150);
+    training length limit 32,768 tokens (v2: 16,384) so long payrolls stay in training; 3 epochs (v2: 2);
+    Qwen output limit 16,000 tokens (v2: 8,192), the same as GPT-5.5's; context 49,152 tokens; a fresh seed and split.
 
 models:
   base_qwen:
@@ -24,7 +30,7 @@ budget:
   max_openai_usd: 250
 
 hub:
-  hf_adapter_repo: "ydntatenda/lattanye-finance-qwen-lora-v2"   # created private; v1 is ydntatenda/lattanye-finance-qwen-lora
+  hf_adapter_repo: "ydntatenda/lattanye-finance-qwen-lora-v3"   # created private; v1 and v2 have their own repos
 
 sources:
   municipal_money_api: "https://municipaldata.treasury.gov.za/api"
@@ -48,7 +54,7 @@ tasks:
   # the eTenders API returned HTTP 500 on almost every request and the OCP Data Registry copy
   # had about 330 usable award records for 2023, against roughly 40,000 needed.
   t3_procurement: {train: 800,  heldout: 100}   # not built; kept so the old code still loads
-  t4_payroll:     {train: 1200, heldout: 100}
+  t4_payroll:     {train: 2000, heldout: 100}   # v3: 2,000 (v2: 1,200)
   # Pre-registered before any model runs: if t2_audit yields fewer than this many held-out
   # reports (or cannot be built at all), it is dropped from training and evaluation, and the
   # results report the other three task types.
@@ -65,7 +71,7 @@ tasks:
 
 payroll_generator:
   train:
-    employees: [60, 150]
+    employees: [60, 220]              # v3: up to 220 (v2: 150)
     anomaly_rate: [0.02, 0.05]
     clean_fraction: 0.10              # share of payrolls with no planted anomaly
     # v2: one format drawn per payroll from these lists, so training sees variety; none of them is used in held-out
@@ -74,6 +80,7 @@ payroll_generator:
     date_format: [iso, dmy, ymd_slash]          # 2024-03-31, 31/03/2024, 2024/03/31
     departments: "set_a"
     shuffle_columns: true
+    work_sorted_lists: true           # v3: work lists every ID and account in sorted order
   heldout:                            # deliberately different, so the model cannot learn the generator
     employees: [100, 220]             # capped so the largest prompt stays inside the context limit
     anomaly_rate: [0.01, 0.08]
@@ -83,6 +90,7 @@ payroll_generator:
     date_format: "long"               # 31 March 2024    (v2: never in training)
     departments: "set_b"
     shuffle_columns: true
+    work_sorted_lists: true           # the prompt asks every model for the same sorted lists
 
 eval:
   temperature: 0
@@ -90,17 +98,18 @@ eval:
   variance_sample_size: 60
   variance_runs: 3
   fewshot_examples: 3
-  max_model_len: 32768
+  max_model_len: 49152               # v3 (v2: 32,768): room for long payrolls plus a 16,000-token reply
+  qwen_max_tokens: 16000              # v3 (v2: 8,192), the same output limit GPT-5.5 has
 
 train:
   lora_r: 16
   lora_alpha: 32
   lora_dropout: 0.05
   learning_rate: 1.0e-4
-  epochs: 2
+  epochs: 3                           # v3 (v2: 2)
   per_device_batch_size: 1
   grad_accum: 16
-  max_seq_len: 16384
+  max_seq_len: 32768                  # v3 (v2: 16,384): long payrolls stay in training
   validation_fraction: 0.1            # only used when there is no datasets/dev.jsonl (v1)
   smoke_steps: 10
   max_hours: 6                        # the smoke run estimates full training time; stop if it exceeds this

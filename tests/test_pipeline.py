@@ -447,7 +447,7 @@ def test_config_values(monkeypatch):
     f, g = cfg["models"]["frontier"], cfg["models"]["gpu"]
     assert (f["usd_per_1m_input_tokens"], f["usd_per_1m_output_tokens"]) == (5, 30)
     assert (g["type"], g["usd_per_hour"]) == ("H100 SXM 80GB", 4.014)
-    assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora-v2"
+    assert cfg["hub"]["hf_adapter_repo"] == "ydntatenda/lattanye-finance-qwen-lora-v3"
     assert cfg["eval"]["frontier_reasoning_effort"] == "medium"
     assert cfg["budget"]["max_openai_usd"] == 250
 
@@ -796,8 +796,8 @@ def test_sft_config_uses_integer_warmup_steps_and_names_unknown_args():
     tc = load_config()["train"]
     kw = sft_kwargs(tc, False, 2880, 1234)
     assert "warmup_ratio" not in kw
-    # 2880 examples / (1 x 16) = 180 steps per epoch, 2 epochs = 360 steps, 3% = 11
-    assert kw["warmup_steps"] == 11 and isinstance(kw["warmup_steps"], int)
+    # 2880 examples / (1 x 16) = 180 steps per epoch, times the configured epochs, 3% of that
+    assert kw["warmup_steps"] == round(0.03 * 180 * tc["epochs"]) and isinstance(kw["warmup_steps"], int)
     assert sft_kwargs(tc, True, 2880, 1234)["warmup_steps"] == 1
 
     @dataclasses.dataclass
@@ -820,10 +820,11 @@ def test_report_reprices_qwen_rows_at_the_billed_gpu_price():
 
 # ---------- v2: worked answers, format variety, fresh split, dev set ----------
 
-def test_v2_config_is_a_fresh_draw():
+def test_v3_config_is_a_fresh_draw():
     from lfe.common import SPLIT_SALT, load_config
     cfg = load_config()
-    assert cfg["seed"] != 1234 and SPLIT_SALT == "lfe-split-v2" and cfg["experiment"]["worked_answers"]
+    assert cfg["seed"] not in (1234, 20261105) and SPLIT_SALT == "lfe-split-v3" and cfg["experiment"]["worked_answers"]
+    assert cfg["eval"]["qwen_max_tokens"] == 16000 and cfg["eval"]["max_model_len"] >= 16000 + 32000
     tr, he = cfg["payroll_generator"]["train"], cfg["payroll_generator"]["heldout"]
     for k in ("id_format", "account_format", "date_format"):
         assert isinstance(tr[k], list) and he[k] not in tr[k]      # held-out formats never seen in training
@@ -947,3 +948,20 @@ def test_training_checkpoints_and_safe_attention():
     assert smoke["save_strategy"] == "no"
     s = (ROOT / "lfe" / "train_lora.py").read_text()
     assert "enable_cudnn_sdp(False)" in s and "resume_from_checkpoint" in s
+
+
+
+def test_v3_payroll_work_lists_every_id_and_account_sorted():
+    settings = {**HELD, "id_format": "dotted", "account_format": "dotted", "date_format": "long", "work_sorted_lists": True}
+    for i in range(10):
+        c = t4_payroll.generate(11, i, settings)
+        p, ans, _, work = t4_payroll.to_task(c, with_work=True)
+        lines = work.splitlines()
+        ids = lines[2].split(": ", 1)[1].rstrip(".").split(", ")
+        accts = lines[3].split(": ", 1)[1].rstrip(".").split(", ")
+        assert lines[2].startswith("All paid ID numbers") and len(ids) == c["n_employees"] and ids == sorted(ids)
+        assert lines[3].startswith("All paid account numbers") and len(accts) == c["n_employees"] and accts == sorted(accts)
+        # every repeated ID in the sorted list is exactly a reported duplicate group
+        rep = {x for j, x in enumerate(ids[1:]) if x == ids[j]}
+        assert rep == {g.split(" paid to ")[0] for g in lines[4].split(": ", 1)[1].rstrip(".").split("; ") if " paid to " in g}
+        assert "in sorted order" in p
