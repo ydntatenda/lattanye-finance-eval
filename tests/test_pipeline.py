@@ -592,7 +592,7 @@ def test_report_combines_per_model_csvs(tmp_path):
 
 def test_training_time_guard_and_kernels_configured():
     from lfe.common import load_config
-    assert load_config()["train"]["max_hours"] == 6
+    assert load_config()["train"]["max_hours"] == 8   # v3: raised from 6, see PLAN_V3.md
     setup = (ROOT / "setup.sh").read_text()
     assert "flash-linear-attention" in setup and "causal-conv1d" in setup
     train = (ROOT / "lfe" / "train_lora.py").read_text()
