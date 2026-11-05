@@ -935,3 +935,15 @@ def test_dropped_share_counts_training_plus_validation():
     s = (ROOT / "lfe" / "train_lora.py").read_text()
     assert "n_all = len(train_rows) + len(val_rows)" in s and "MAX_DROPPED_SHARE * n_all" in s
     assert 148 <= 0.05 * (2880 + 320)        # the v2 case: 148 of 3,200 is 4.6%
+
+
+
+def test_training_checkpoints_and_safe_attention():
+    from lfe.common import load_config
+    from lfe.train_lora import sft_kwargs
+    tc = load_config()["train"]
+    full, smoke = sft_kwargs(tc, False, 2752, 1), sft_kwargs(tc, True, 2752, 1)
+    assert full["per_device_eval_batch_size"] == 1 and full["save_strategy"] == "steps" and full["save_steps"] == 50
+    assert smoke["save_strategy"] == "no"
+    s = (ROOT / "lfe" / "train_lora.py").read_text()
+    assert "enable_cudnn_sdp(False)" in s and "resume_from_checkpoint" in s

@@ -145,7 +145,11 @@ def sft_kwargs(tc: dict, smoke: bool, n_train: int, seed: int) -> dict:
         warmup_steps=max(1, round(WARMUP_FRACTION * total)),
         bf16=True, gradient_checkpointing=True, max_length=tc["max_seq_len"],
         completion_only_loss=True, logging_steps=5, eval_strategy="steps",
-        eval_steps=5 if smoke else 100, save_strategy="no", seed=seed, report_to="none",
+        eval_steps=5 if smoke else 100, seed=seed, report_to="none",
+        # evaluation one example at a time, like training (the default of 8 long examples per batch is risky)
+        per_device_eval_batch_size=1,
+        # checkpoints every 50 steps so a crash resumes instead of restarting (adapter + optimizer state only)
+        save_strategy="no" if smoke else "steps", save_steps=50, save_total_limit=2,
     )
 
 
@@ -199,6 +203,10 @@ def main(argv=None) -> int:
               f"lr scheduler {sft.lr_scheduler_type}")
         return 0
 
+    # v2 run 1 crashed at step 100 inside cuDNN's attention kernel (CUDNN_STATUS_EXECUTION_FAILED_CUDA_DRIVER).
+    # Turning the cuDNN backend off leaves PyTorch's flash and memory-efficient kernels; the maths is the same.
+    import torch
+    torch.backends.cuda.enable_cudnn_sdp(False)
     model, loader = load_model(m["hf_id"])
     names = [n for n, _ in model.named_modules()]
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -235,7 +243,10 @@ def main(argv=None) -> int:
     leaked = [n for n in wrapped if any(k in n for k in EXCLUDE)]
     if not wrapped or leaked:
         raise GateError(f"LoRA wrapped {len(wrapped)} modules, {len(leaked)} of them non-text: {leaked[:5]}")
-    trainer.train()
+    ckpts = sorted((ROOT / "checkpoints").glob("checkpoint-*")) if not args.smoke else []
+    if ckpts:
+        print(f"resuming from {ckpts[-1].name}")
+    trainer.train(resume_from_checkpoint=True if ckpts else None)
     trainer.save_model(str(out_dir))
     estimate = None
     if args.smoke and timer.durations:
