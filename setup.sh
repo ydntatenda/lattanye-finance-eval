@@ -6,6 +6,9 @@ cd "$(dirname "$0")"
 export HF_HOME="${HF_HOME:-$PWD/.hf_cache}"
 
 python -m pip install --upgrade pip
+# RunPod's Debian image ships PyJWT without pip metadata, so pip cannot uninstall it and the vLLM install
+# fails. Installing it over the top first is an environment fix only (versions are recorded in environment.txt).
+python -m pip install --ignore-installed PyJWT
 # Qwen3.5 (model type qwen3_5) needs recent vLLM and transformers. Install them as the model card says.
 python -m pip install -U --pre vllm --extra-index-url https://wheels.vllm.ai/nightly
 python -m pip install -U transformers
