@@ -1,0 +1,6 @@
+{
+ "path": "lora",
+ "description": "LoRA adapter loaded by vLLM",
+ "decided_on": "adapter_smoke",
+ "lora_error": ""
+}
