@@ -1,0 +1,17 @@
+{
+ "t4_payroll": {
+  "train": 1806,
+  "heldout": 100,
+  "dev": 194
+ },
+ "t1_uifw": {
+  "train": 1085,
+  "heldout": 100,
+  "dev": 115
+ },
+ "t3_budget": {
+  "train": 731,
+  "heldout": 100,
+  "dev": 69
+ }
+}
