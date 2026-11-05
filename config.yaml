@@ -112,4 +112,4 @@ train:
   max_seq_len: 32768                  # v3 (v2: 16,384): long payrolls stay in training
   validation_fraction: 0.1            # only used when there is no datasets/dev.jsonl (v1)
   smoke_steps: 10
-  max_hours: 6                        # the smoke run estimates full training time; stop if it exceeds this
+  max_hours: 8                        # v3: raised from 6 on 2026-11-05 after the smoke run estimated 6.92 h (cost guard only; see PLAN_V3.md)

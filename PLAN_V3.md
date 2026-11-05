@@ -51,3 +51,10 @@ Because v2's held-out results informed these changes, v3 is evaluated on a fresh
 "Matches GPT-5.5" only if the adapted model's overall score is within 1 point of GPT-5.5
 zero-shot and its serious errors per 1,000 answered tasks are within 10 of GPT-5.5's.
 Otherwise the report states the gap, and the next version is planned the same way.
+
+## Change during the run (2026-11-05)
+
+The smoke run estimated 6.92 hours of training (33.3 s per step, 680 steps), above the 6-hour
+limit, so the run stopped before full training, as designed. The limit was raised to 8 hours.
+It is a cost guard, not a setting that affects results: no data, hyperparameter, grader or
+serious-error definition changed. Base Qwen had already been evaluated; GPT-5.5 had not finished.
