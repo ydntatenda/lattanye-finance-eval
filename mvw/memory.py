@@ -212,8 +212,8 @@ class Memory:
         rules_md = "# Rules\n\n" + "\n".join(f"- [{r['status']}] {r['text']} (added round {r['round']}, validation gain {r.get('val_gain', 0):+.2f})" for r in self.rules)
         notes_md = "# Notes\n\n" + "\n".join(f"[{n['status']}] round {n['round']} {note_text(n)}" for n in self.notes)
         for d in (snap, self.path):
-            (d / "rules.md").write_text(rules_md + "\n")
-            (d / "notes.md").write_text(notes_md + "\n")
+            (d / "rules.md").write_text(rules_md + "\n", encoding="utf-8")
+            (d / "notes.md").write_text(notes_md + "\n", encoding="utf-8")
         (snap / "state.json").write_text(json.dumps({"notes": self.notes, "rules": self.rules, "log": self.log}))
 
     @classmethod

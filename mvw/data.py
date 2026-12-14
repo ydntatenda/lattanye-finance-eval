@@ -145,7 +145,7 @@ def summary(cases):
 
 
 def write(path: Path, rows):
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:  # LF on every platform, so checksums match the pinned ones
         for r in rows:
             f.write(json.dumps(r) + "\n")
 

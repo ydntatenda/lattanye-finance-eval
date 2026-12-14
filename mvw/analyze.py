@@ -231,7 +231,10 @@ def report(df, out: Path, mock: bool):
     if len(d_rows):
         best = d_rows.sort_values(["later_acc", "usd_per_1000_decisions"], ascending=[False, True]).iloc[0]
         L += ["", f"Default base by the pre-registered rule (highest arm-D accuracy; within 1 point, the cheaper): **{best.family}** ({best.model_id})."]
-    (out / "REPORT.md").write_text("\n".join(L) + "\n")
+    (out / "REPORT.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    import sys
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles default to cp1252
     print("\n".join(L))
 
 
