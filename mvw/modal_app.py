@@ -112,7 +112,7 @@ class _GeneratorImpl:
                  "latency_s": per, "gpu_s": per, "usd": per * self.usd_h / 3600} for o in outs]
 
 
-_GEN = dict(image=image, volumes=VOLS, secrets=[keys], timeout=3 * 3600, scaledown_window=180, max_containers=12)
+_GEN = dict(image=image, volumes=VOLS, secrets=[keys], timeout=3 * 3600, scaledown_window=90, max_containers=3)   # few, busy GPUs: concurrent calls queue (PLAN.md 2026-12-14)
 
 
 @app.cls(gpu=GPU, **_GEN)

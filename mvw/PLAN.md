@@ -215,3 +215,8 @@ Decided on 14 December 2026, after the models and prices were read and before an
   (claude-fable-5-2 high on 3 seeds; claude-haiku-5-5 and gpt-6-luna on seed 0). Inkling's orchestrator and the
   frontier jobs run on small CPU allocations (0.125 and 0.25 cores); this changes cost only. Modal spend limit
   for the month: stop new work at $55.
+- 2026-12-14, 22:10 UTC, during stage 1. Gemma's Generator capped at 3 containers (was 12) with a 90 s idle
+  window (was 180 s), set live on the running app. Reason: cost. Each concurrent call was getting its own A100,
+  so about 8 GPUs were running, mostly idle between calls, and spend ran at about $22 an hour against a $35
+  estimate for the whole of Gemma. With the cap, calls queue on busy GPUs. This changes speed and cost only:
+  every call still goes to the same model with the same settings.
