@@ -141,12 +141,14 @@ class ModalBackend:
     # deployed class and function per GPU type (mvw/modal_app.py); a model's GPU is owned.<family>.gpu in models.yaml
     BY_GPU = {"A100-80GB": ("Generator", "train_lora"), "L40S": ("GeneratorL40S", "train_lora_l40s")}
 
-    def __init__(self, family: str, model_id: str, app_name: str = "mvw", gpu: str = "A100-80GB"):
+    def __init__(self, family: str, model_id: str, app_name: str = "mvw", gpu: str = "A100-80GB", trainer: str = "cold"):
         import modal
         self.family, self.model_id = family, model_id
         gen, train = self.BY_GPU[gpu]
         self.gen_cls = modal.Cls.from_name(app_name, gen)(model_id=model_id)
         self.train_fn = modal.Function.from_name(app_name, train)
+        # trainer: warm keeps the base model loaded between trainings (A100-80GB only); see Trainer in mvw/modal_app.py
+        self.warm = modal.Cls.from_name(app_name, "Trainer")(model_id=model_id) if trainer == "warm" else None
 
     def generate(self, convs, adapter=None, meta=None):
         out = []
@@ -155,6 +157,8 @@ class ModalBackend:
         return out
 
     def train(self, examples, init_adapter, name, seed):
+        if self.warm is not None:
+            return self.warm.train.remote(examples, init_adapter, name, seed)
         return self.train_fn.remote(self.model_id, examples, init_adapter, name, seed)
 
 

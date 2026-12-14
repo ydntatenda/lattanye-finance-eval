@@ -196,3 +196,13 @@ Decided on 14 December 2026, after the models and prices were read and before an
   counts if it holds on at least two of the three families. Qwen is run only to break a disagreement, and this
   rule was fixed before stage 1's results. Reason: cost. The Modal spend is held to the free monthly credits,
   which do not cover two Modal families.
+- 2026-12-14. Warm trainer (Trainer in mvw/modal_app.py) built as a cost saving and NOT switched on: runs still
+  use the cold trainer (owned.<family>.trainer is unset). Test on Gemma, in one container: train X, train an
+  unrelated Y from X's adapter, train X again. The base-model digest was unchanged after every training, no
+  adapter weights were left behind, and the second X started from exactly the same losses as the first (overfit
+  check 0.4717 both times, first step 0.3517 both times). Its later losses drifted (last step 0.054 against
+  0.066), which may be ordinary GPU run-to-run variation; a cold-against-cold control has not been run to
+  settle that, so the test is recorded as not yet passed. Measured: the overfit check takes about 132 s per
+  training. Micro-batch 16 without gradient checkpointing ran out of memory on the 80 GB card.
+- 2026-12-14. Gemini: AI Studio billing was upgraded and 5 test calls per model succeeded. The two Gemini
+  reference jobs stay on hold until the charge is confirmed against Google credits.

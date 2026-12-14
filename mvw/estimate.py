@@ -40,3 +40,23 @@ if __name__ == "__main__":
     show("1. Gemma on L40S              ", gl, qwen_a100)
     show("2. + no Qwen clean condition  ", gl, qwen_a100, q_clean=False)
     show("3. + Qwen on 2 seeds          ", gl, qwen_a100, q_clean=False, q_seeds=2)
+
+
+def stage1_gemma(warm: bool, hi: bool):
+    """Full Gemma design (3 seeds + clean, all arms) in A100 GPU-hours, with measured parts from 2026-12-14:
+    overfit check 132 s per training (isolation test), model load about 60 s, container start about 118 s."""
+    gen, idle_lo, _ = run_gpu_s(gemma_a100, FULL, (0, 0), 0.5); cg, ci, _ = run_gpu_s(gemma_a100, CLEAN, (0, 0), 0.5)
+    gen_s = 3 * gen + cg; idle_s = (3 * idle_lo + ci) * (2 if hi else 1)
+    n_tr, n_ex = 3 * TR_FULL[0] + TR_CLEAN[0], 3 * TR_FULL[1] + TR_CLEAN[1]
+    epochs_s, overfit_s = n_ex * 2 * 0.457, n_tr * 132
+    start_s = (8 * 60 + n_tr * (120 if hi else 60)) if warm else n_tr * (60 + 118)   # warm: a few loads, then idle before scaledown
+    parts = {"generation": gen_s, "generator idle": idle_s, "training epochs": epochs_s, "overfit checks": overfit_s,
+             "trainer load/start/idle": start_s}
+    return {k: round(v / 3600 * A100, 1) for k, v in parts.items()}
+
+
+if __name__ == "__main__":
+    print()
+    for warm in (False, True):
+        lo, hi = stage1_gemma(warm, False), stage1_gemma(warm, True)
+        print(f"Gemma full design, {'warm' if warm else 'cold'} trainer: GPU ${sum(lo.values()):.0f} to ${sum(hi.values()):.0f}; parts (low) {lo}")

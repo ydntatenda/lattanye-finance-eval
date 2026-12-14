@@ -155,13 +155,9 @@ def train_lora_l40s(model_id, examples, init_adapter, name, seed):
     return _train_lora_impl(model_id, examples, init_adapter, name, seed, "L40S")
 
 
-def _train_lora_impl(model_id, examples, init_adapter, name, seed, gpu_name, lr=1e-4, epochs=2, batch=16, micro=4, rank=16):
-    import random
+def _load_base(model_id):
     import torch
-    from peft import LoraConfig, PeftModel, get_peft_model
     from transformers import AutoModelForCausalLM, AutoTokenizer
-    t0 = time.time()
-    torch.manual_seed(seed); random.seed(seed)
     tok = AutoTokenizer.from_pretrained(model_id)
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
@@ -170,15 +166,45 @@ def _train_lora_impl(model_id, examples, init_adapter, name, seed, gpu_name, lr=
     except (ValueError, KeyError):
         from transformers import AutoModelForImageTextToText
         model = AutoModelForImageTextToText.from_pretrained(model_id, torch_dtype=torch.bfloat16, device_map="cuda")
-    model.gradient_checkpointing_enable()
     model.enable_input_require_grads()
+    return tok, model
+
+
+def _fingerprint(model):
+    """Digest of every weight in the model. A warm trainer compares it before and after each training:
+    any change means a training leaked into the base model, and the training is refused."""
+    import hashlib
+    import torch
+    h = hashlib.sha256()
+    with torch.no_grad():
+        for n, p in model.named_parameters():
+            # summed in float64 without copying the tensor, plus a strided sample, so it needs no spare GPU memory
+            h.update(f"{n}:{float(torch.sum(p, dtype=torch.float64)):.12e}:{float(torch.sum(p.reshape(-1)[::997], dtype=torch.float64)):.12e};".encode())
+    return h.hexdigest()
+
+
+def _train_lora_impl(model_id, examples, init_adapter, name, seed, gpu_name, lr=1e-4, epochs=2, batch=16, micro=4, rank=16,
+                     loaded=None, checkpointing=True, all_losses=False):
+    """One LoRA training. loaded=(tokenizer, base model) reuses a model already on the GPU (the warm trainer);
+    the base model is handed back with the adapter layers removed. micro and checkpointing change memory use
+    and speed only: the optimiser still steps on the mean gradient of 16 examples."""
+    import random
+    import torch
+    from peft import LoraConfig, PeftModel, get_peft_model
+    t0 = time.time()
+    tok, base = loaded or _load_base(model_id)
+    torch.manual_seed(seed); torch.cuda.manual_seed_all(seed); random.seed(seed)
+    if checkpointing:
+        base.gradient_checkpointing_enable()
+    else:
+        base.gradient_checkpointing_disable()
     cfg = LoraConfig(r=rank, lora_alpha=2 * rank, lora_dropout=0.05, target_modules="all-linear",
                      exclude_modules=r".*(vision|visual|vit|mm_|multi_modal|audio|embed_tokens|lm_head).*", task_type="CAUSAL_LM")
     if init_adapter:
         adapters.reload()
-        model = PeftModel.from_pretrained(model, f"/adapters/{init_adapter}", is_trainable=True)
+        model = PeftModel.from_pretrained(base, f"/adapters/{init_adapter}", is_trainable=True)
     else:
-        model = get_peft_model(model, cfg)
+        model = get_peft_model(base, cfg)
 
     kw = _template_kwargs(model_id)
     data = []
@@ -212,27 +238,130 @@ def _train_lora_impl(model_id, examples, init_adapter, name, seed, gpu_name, lr=
             opt.step(); losses.append(tot)
         return losses
 
-    # overfit-8 check on a separate adapter: the loss must fall by half in 30 steps
-    model.add_adapter("overfit", cfg); model.set_adapter("overfit")
-    for n, p in model.named_parameters():
-        p.requires_grad = "lora_" in n and ".overfit." in n
-    small = data[:8]
-    of = run_steps(small, 30, 5e-4, False, "overfit")
-    check = {"passed": of[-1] < 0.5 * of[0], "first": of[0], "last": of[-1]}
-    model.set_adapter("default"); model.delete_adapter("overfit")
-    for n, p in model.named_parameters():
-        p.requires_grad = "lora_" in n and ".default." in n
-    if not check["passed"]:
-        raise RuntimeError(f"overfit-8 check failed for {name}: {check}")
-    losses = run_steps(data, epochs, lr, True, "default")
-    out = f"/adapters/{name}"
-    model.save_pretrained(out)
-    tok.save_pretrained(out)
-    adapters.commit()
+    try:
+        # overfit-8 check on a separate adapter: the loss must fall by half in 30 steps
+        model.add_adapter("overfit", cfg); model.set_adapter("overfit")
+        for n, p in model.named_parameters():
+            p.requires_grad = "lora_" in n and ".overfit." in n
+        small = data[:8]
+        t1 = time.time()
+        of = run_steps(small, 30, 5e-4, False, "overfit")
+        overfit_s = time.time() - t1
+        check = {"passed": of[-1] < 0.5 * of[0], "first": of[0], "last": of[-1]}
+        model.set_adapter("default"); model.delete_adapter("overfit")
+        for n, p in model.named_parameters():
+            p.requires_grad = "lora_" in n and ".default." in n
+        if not check["passed"]:
+            raise RuntimeError(f"overfit-8 check failed for {name}: {check}")
+        t1 = time.time()
+        losses = run_steps(data, epochs, lr, True, "default")
+        epochs_s = time.time() - t1
+        out = f"/adapters/{name}"
+        model.save_pretrained(out)
+        tok.save_pretrained(out)
+        adapters.commit()
+    finally:
+        if loaded:
+            back = model.unload()          # strips the adapter layers; the base weights were never merged or trained
+            assert back is base
+            model.zero_grad(set_to_none=True)
+            del model
+            torch.cuda.empty_cache()
     wall = time.time() - t0
     usd_h = _usd_h(gpu_name)
-    return {"adapter": name, "steps": len(losses), "loss_first": losses[0], "loss_last": losses[-1],
-            "train_tokens": n_tokens * epochs, "overfit_check": check, "wall_s": wall, "usd": wall * usd_h / 3600}
+    info = {"adapter": name, "steps": len(losses), "loss_first": losses[0], "loss_last": losses[-1],
+            "train_tokens": n_tokens * epochs, "overfit_check": check, "wall_s": wall, "usd": wall * usd_h / 3600,
+            "overfit_s": overfit_s, "epochs_s": epochs_s, "micro": micro, "checkpointing": checkpointing}
+    if all_losses:
+        info["losses"] = losses
+    return info
+
+
+@app.cls(gpu=GPU, image=image, volumes=VOLS, secrets=[keys], timeout=3 * 3600, scaledown_window=120, max_containers=12)
+class Trainer:
+    """Warm trainer: the base model is loaded once per container and reused by later trainings, which saves the
+    container start and model load each time. Isolation: every training starts from a fresh adapter with the
+    seed reset, and after it the adapter layers are stripped and the base model's digest must equal the digest
+    taken at load, or the call fails. Its reported cost is the training time only, not the idle time."""
+    model_id: str = modal.parameter()
+
+    @modal.enter()
+    def load(self):
+        self.loaded = _load_base(self.model_id)
+        self.fp = _fingerprint(self.loaded[1])
+        self.n = 0
+
+    @modal.method()
+    def train(self, examples, init_adapter, name, seed, micro=4, checkpointing=True, all_losses=False):
+        import os
+        base = self.loaded[1]
+        try:
+            info = _train_lora_impl(self.model_id, examples, init_adapter, name, seed, GPU, loaded=self.loaded,
+                                    micro=micro, checkpointing=checkpointing, all_losses=all_losses)
+        finally:
+            leftover = [n for n, _ in base.named_parameters() if "lora_" in n]
+            fp = _fingerprint(base)
+            if leftover or fp != self.fp:
+                import modal.experimental
+                modal.experimental.stop_fetching_inputs()   # this container is no longer trustworthy
+                raise RuntimeError(f"warm trainer isolation broken after {name}: leftover adapter weights "
+                                   f"{len(leftover)}, base digest changed {fp != self.fp}")
+        self.n += 1
+        info.update({"warm": True, "trainings_in_container": self.n, "container": os.environ.get("MODAL_TASK_ID", ""),
+                     "base_digest": fp[:16]})
+        return info
+
+
+@app.function(image=image, volumes=VOLS, secrets=[keys], timeout=2 * 3600)
+def trainer_isolation(family: str = "gemma"):
+    """Isolation test for the warm trainer, in one container: train X, then an unrelated job Y that starts from
+    X's adapter, then X again. The second X must match the first (same losses, same adapter), which shows that
+    nothing from X or Y carried over. (Micro-batch 16 without gradient checkpointing was tried on 2026-12-14
+    as a faster setting and ran out of memory on the 80 GB card.)"""
+    import random
+    import numpy as np
+    from safetensors.numpy import load_file
+    from mvw.reviewer import review_round, visible
+    from mvw.run import make_examples
+    mid = _cfg()["owned"][family]["model_id"]
+    cases = [json.loads(l) for r in (1, 2) for l in open(f"/root/mvw_data/stream/round_{r}.jsonl")]
+
+    def exs(lo, hi, seed):
+        cs = cases[lo:hi]
+        ans = {c["case_id"]: {"verdicts": {l["item_code"]: "clear" for l in c["lines"]}} for c in cs}
+        vis = [visible(x) for x in review_round(cs, ans, len(cs), 0.0, seed, 1)]
+        return make_examples(vis, random.Random(seed), n_variants=0)[:64]
+    X, Y = exs(0, 64, 0), exs(200, 264, 1)
+    tr = modal.Cls.from_name("mvw", "Trainer")(model_id=mid)
+    runs = {}
+    for tag, args, kw in [("x1", (X, None, f"iso-{family}-x1", 0), {}), ("y", (Y, f"iso-{family}-x1", f"iso-{family}-y", 1), {}),
+                          ("x2", (X, None, f"iso-{family}-x2", 0), {})]:
+        t0 = time.time()
+        runs[tag] = tr.train.remote(*args, all_losses=True, **kw)
+        runs[tag]["outer_wall_s"] = time.time() - t0
+        print(tag, {k: v for k, v in runs[tag].items() if k != "losses"}, flush=True)
+    adapters.reload()
+
+    def w(tag):
+        return load_file(f"/adapters/{runs[tag]['adapter']}/adapter_model.safetensors")
+
+    def diff(a, b):
+        A, B = w(a), w(b)
+        num = sum(float(((A[k].astype(np.float64) - B[k].astype(np.float64)) ** 2).sum()) for k in A)
+        den = sum(float((A[k].astype(np.float64) ** 2).sum()) for k in A)
+        la, lb = np.array(runs[a]["losses"]), np.array(runs[b]["losses"])
+        return {"adapter_rel_l2": (num / den) ** 0.5, "first_loss_rel": float(abs(la[0] - lb[0]) / la[0]),
+                "max_step_loss_rel": float(np.max(np.abs(la - lb) / la))}
+    rep = {"family": family, "model": mid, "n_examples": len(X), "runs": runs,
+           "same_container": len({r["container"] for r in runs.values()}) == 1,
+           "x2_vs_x1": diff("x2", "x1"), "y_vs_x1": diff("y", "x1")}
+    d = rep["x2_vs_x1"]
+    rep["passed"] = bool(rep["same_container"] and d["first_loss_rel"] < 1e-3 and d["max_step_loss_rel"] < 0.02
+                         and d["adapter_rel_l2"] < 0.05 and rep["y_vs_x1"]["adapter_rel_l2"] > 5 * d["adapter_rel_l2"])
+    Path("/results/probe").mkdir(parents=True, exist_ok=True)
+    Path(f"/results/probe/isolation_{family}.json").write_text(json.dumps(rep, indent=1))
+    results.commit()
+    return rep
 
 
 @app.function(image=image, volumes=VOLS, secrets=[keys], timeout=24 * 3600, cpu=2)
@@ -287,6 +416,33 @@ def frontier(key: str, seeds: list[int] | None = None, noise: float = 0.10):
 def pilot():
     from mvw.pilot import run_pilot
     out = run_pilot(_cfg(), Path("/root/mvw_data"), Path("/results/pilot"))
+    results.commit()
+    return out
+
+
+@app.function(image=image, volumes=VOLS, secrets=[keys], timeout=1800)
+def frontier_test(keys_csv: str, n: int = 5):
+    """A few real calls to named frontier models (round-1 pilot cases, no memory), to confirm a key and its
+    billing work before a full job. Ignores skip/hold marks. Writes /results/probe/frontier_test_<key>.json."""
+    from mvw import harness
+    from mvw.backends import APIBackend
+    from mvw.pilot import score
+    from mvw.reviewer import strip
+    cfg = _cfg()
+    cases = [json.loads(l) for l in open("/root/mvw_data/stream/round_1.jsonl")][:n]
+    convs = [harness.prompt(strip(c)) for c in cases]
+    out = {}
+    for key in keys_csv.split(","):
+        f = cfg["frontier"][key]
+        b = APIBackend(f["provider"], f["model_id"], {"input_per_m": float(f["input_per_m"]), "output_per_m": float(f["output_per_m"])},
+                       thinking_budget=f.get("thinking_budget"), reasoning_effort=f.get("reasoning_effort"))
+        try:
+            outs = b.generate(convs)
+            out[key] = {"model_id": f["model_id"], **score(cases, outs), "usd_total": sum(o.get("usd", 0.0) for o in outs)}
+        except RuntimeError as e:
+            out[key] = {"model_id": f["model_id"], "failed": str(e)}
+        Path("/results/probe").mkdir(parents=True, exist_ok=True)
+        Path(f"/results/probe/frontier_test_{key}.json").write_text(json.dumps(out[key], indent=1))
     results.commit()
     return out
 

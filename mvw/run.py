@@ -317,7 +317,7 @@ def make_backend(kind: str, family: str, cfg: dict, workdir: Path):
         return backends.MockBackend(workdir)
     m = cfg["owned"][family]
     if kind == "modal":
-        return backends.ModalBackend(family, m["model_id"], gpu=m.get("gpu", "A100-80GB"))
+        return backends.ModalBackend(family, m["model_id"], gpu=m.get("gpu", "A100-80GB"), trainer=m.get("trainer", "cold"))
     if kind == "tinker":
         return backends.TinkerBackend(family, m["model_id"], m["prices"], workdir, template_kwargs=m.get("chat_template_kwargs"),
                                       max_tokens=int(m.get("max_tokens", 1200)))

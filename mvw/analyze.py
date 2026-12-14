@@ -203,6 +203,34 @@ def fmt_ci(t):
     return f"{t[0]:+.1f} [{t[1]:+.1f}, {t[2]:+.1f}]"
 
 
+STAGE1, TIEBREAK = ("gemma", "inkling"), "qwen"
+
+
+def stage_rule(hyp):
+    """Staged rule (PLAN.md, 2026-12-14, fixed before any results). Stage 1 is Gemma and Inkling: a hypothesis
+    counts if it holds on both. If they disagree on any hypothesis, stage 2 runs Qwen and the original rule
+    applies: it counts if it holds on at least two of the three families."""
+    by = {h["family"]: h for h in hyp}
+    out = []
+    for name in ("H1", "H2", "H3"):
+        holds = {f: bool(by[f][f"{name}_holds"]) for f in (*STAGE1, TIEBREAK) if f in by}
+        s1 = [holds[f] for f in STAGE1 if f in holds]
+        r = {"hypothesis": name, "holds": holds, "stage1_complete": len(s1) == len(STAGE1),
+             "stage1_agree": len(s1) == len(STAGE1) and len(set(s1)) == 1}
+        if not r["stage1_complete"]:
+            r["verdict"] = "stage 1 incomplete: needs both " + " and ".join(STAGE1)
+        elif TIEBREAK in holds:
+            k = sum(holds.values())
+            r["verdict"] = f"holds on {k} of 3 families: " + ("counts" if k >= 2 else "does not count")
+        elif r["stage1_agree"]:
+            r["verdict"] = "holds on both: counts" if s1[0] else "fails on both: does not count"
+        else:
+            r["verdict"] = f"{STAGE1[0]} and {STAGE1[1]} disagree: STAGE 2 NEEDED (run {TIEBREAK})"
+        out.append(r)
+    need = any(r["stage1_complete"] and not r["stage1_agree"] for r in out) and TIEBREAK not in by
+    return {"hypotheses": out, "stage2_needed": need}
+
+
 def report(df, out: Path, mock: bool):
     out.mkdir(parents=True, exist_ok=True)
     summ = summarise(df)
@@ -216,9 +244,24 @@ def report(df, out: Path, mock: bool):
     if mock:
         L += ["**DRY RUN ON THE MOCK BACKEND. These numbers test the pipeline and mean nothing about any model.**", ""]
     owned = [h for h in hyp if h["family"] in OWNED or mock]
-    for name in ("H1", "H2", "H3"):
-        k = sum(bool(h[f"{name}_holds"]) for h in owned)
-        L.append(f"- {name} holds on {k} of {len(owned)} owned families (counts for the bet if at least 2).")
+    if mock:
+        for name in ("H1", "H2", "H3"):
+            k = sum(bool(h[f"{name}_holds"]) for h in owned)
+            L.append(f"- {name} holds on {k} of {len(owned)} owned families (counts for the bet if at least 2).")
+    else:
+        st = stage_rule(hyp)
+        (out / "stage.json").write_text(json.dumps(st, indent=1))
+        L += ["## Staged rule (fixed on 2026-12-14, before any results)", "",
+              f"Stage 1 is {STAGE1[0]} and {STAGE1[1]}: a hypothesis counts if it holds on both. If they disagree on any "
+              f"hypothesis, stage 2 runs {TIEBREAK} and a hypothesis counts if it holds on at least two of the three.", "",
+              "| Hypothesis | " + " | ".join((*STAGE1, TIEBREAK)) + " | Stage 1 agrees | Verdict |", "|---|---|---|---|---|---|"]
+        word = lambda r, f: {True: "holds", False: "fails"}.get(r["holds"].get(f), "not run")
+        for r in st["hypotheses"]:
+            agree = ("yes" if r["stage1_agree"] else "NO") if r["stage1_complete"] else "incomplete"
+            L.append(f"| {r['hypothesis']} | " + " | ".join(word(r, f) for f in (*STAGE1, TIEBREAK)) + f" | {agree} | {r['verdict']} |")
+        L += ["", "**Stage 2 is needed: run `python -m mvw.launch --stage 2`.**" if st["stage2_needed"] else
+              ("Stage 2 has been run." if any(TIEBREAK in r["holds"] for r in st["hypotheses"]) else
+               "Stage 2 is not needed on these results." if all(r["stage1_complete"] for r in st["hypotheses"]) else "Stage 1 is not complete.")]
     L += ["", "## Hypotheses by family (points, 95% cluster-bootstrap interval)", "",
           "| Family | H1: D − B | H2: hidden C − B | H2: hidden D − B | H2: written D − B | C − B | Decision-table rows |",
           "|---|---|---|---|---|---|---|"]
