@@ -1,0 +1,160 @@
+# Deciding experiment: memory vs weights (pre-registration)
+
+Fixed on 14 December 2026, before any model ran. Anything changed after the first real run is
+added at the bottom with its date and reason; nothing above that line changes.
+
+## Question
+
+Given the same expert corrections, does training them into an owned model's weights add anything
+that a readable memory of those corrections doesn't? And does an owned open model with memory and
+weights match a rented frontier model given the same memory?
+
+## Data
+
+- Real statements of financial performance from National Treasury's Municipal Money data (cube
+  `incexp_v2`), taken from the November `t3_budget` tasks already in this repo: 900 statements,
+  255 municipalities, financial years 2020 to 2024. No new download is needed.
+- Institution A: 197 municipalities. Institution B: 58 municipalities (split by a salted hash of
+  the municipality code). They never share a municipality.
+- A case is 8 lines from one statement. Every arm decides, for each line, escalate or clear.
+- Rounds 1 to 6: Institution A, financial years 2020 to 2023, 300 cases each, moving forward in time.
+- Rounds 7 and 8 (held out, never reviewed): Institution A, financial year 2024, 600 cases.
+- Institution B (held out, never reviewed or trained on): 600 cases, all years.
+- Held-out files are checksummed; the checksums are pinned in `mvw/PINNED_CHECKSUMS.json` and checked on every load.
+  Only `mvw/evalguard.py` opens them (a test enforces this).
+
+## Rules
+
+Written rules (given to every arm, in `mvw/rules.py`): R1 overspending (expenditure over the adjusted
+budget by more than 10% and R1m), R2 under-collection (revenue short by more than 15% and R1m),
+R3 unbudgeted spending (no original budget, actual at least R1m and above the adjusted budget).
+
+Hidden practice (applied by each institution's reviewers, written nowhere an arm can see):
+
+| Institution | Rule | What the reviewers do |
+|---|---|---|
+| A | HA1 | Never escalate debt impairment (3500) or depreciation (3600) overspend |
+| A | HA2 | Escalate employee costs (3100) over by more than 3% and R500,000 |
+| A | HA3 | Escalate any operational transfer (2200) shortfall of R1m or more, whatever the percentage |
+| B | HB1 | Escalate contracted services (3800) over by more than 5% and R500,000 |
+| B | HB2 | Clear service-charge (0300 to 0600) shortfalls unless more than 25% short |
+| B | HB3 | Escalate councillor pay (3200) overspend of R100,000 or more |
+
+Every label is computed exactly, so no judge model scores anything. An item is a hidden-practice
+item when the institution's verdict differs from the written-rule verdict (about 10% of lines,
+in about 60% of cases).
+
+## Reviewers
+
+Programmatic, in `mvw/reviewer.py`. Each round the reviewer reviews 50 of the 300 cases, gives
+a verdict for every line, and a reason wherever it disagrees with the model. Reasons are written
+by hand in `mvw/rules.py`: detailed for most corrections, terse for 30% of hidden-practice ones.
+One in ten line verdicts is deliberately wrong, with a plausible wrong reason.
+
+The reviews are of the production model's answers, which are arm A's. So every arm receives
+exactly the same corrections.
+
+## Arms
+
+All arms share the best harness: the written rules, a calculator tool's output (variance,
+percentage of the adjusted budget, adjustment against the original), the same answer schema
+and the same parser.
+
+| Arm | What learns |
+|---|---|
+| A | Nothing |
+| B | Memory only: one markdown note per correction; the owned model distils a rule per line type with at least 3 notes; a rule is kept only if it beats the current memory on earlier reviewed cases, and existing rules and notes are expired when removing them doesn't hurt. Retrieved at inference: rules for the case's line types, else up to 3 nearest notes per line type, 8 at most |
+| C | Weights only: each reviewed case plus 4 label-preserving variants (line order, fewer unchanged lines, number format, another municipality's name), a continued LoRA adapter every round with equal-size replay of earlier rounds |
+| D | Memory and weights: memory as in B at once; every 2 rounds, a LoRA on the cases since the last release plus replay, then each memory rule is retired if the new weights score as well without it (gain at most 0.5 points) |
+| E | Arm B's memory (primary family, Gemma) given to a frontier model with a high reasoning setting, at state 0 (no memory) and after every round |
+
+LoRA: rank 16, alpha 32, dropout 0.05, all linear layers of the language model, learning rate
+1e-4, 2 epochs, batch 16. Every training run starts with an overfit-8 check (loss must halve in
+30 steps). Once per family and seed, a shuffled-label control: an adapter trained on random
+verdicts at the overall escalation rate must not score more than 3 points above the better of
+the base model and an always-clear predictor.
+
+## Models
+
+Chosen on the day of the run by `python -m mvw.pick_models`, recorded in `mvw/models.yaml` with
+the date, the price and its source page. Never a model that has a newer release of similar size.
+
+- Gemma: newest instruct model, about 4B to 9B (primary; our planned default base). Modal.
+- Qwen: newest instruct model of similar size. Modal.
+- Inkling: Inkling 2 Mini (26.4B total, 3.4B active) or newer, on Tinker (free to train and sample
+  for accounts with a positive balance, Dec 2026). Priced at Tinker's listed rates for conclusions.
+- Reference row only: the November Qwen3.5-4B model, not retrained.
+- Frontier, for arm E and as reference points: the current flagship and cheapest tier from
+  Anthropic, OpenAI and Google, where a key is available.
+
+## Metrics
+
+For each arm, family and seed: accuracy on rounds 7 and 8 (written-rule and hidden-practice items
+separately); accuracy on Institution B, and how often Institution A's practice bleeds into B's
+answers; accuracy at the end on lines corrected in rounds 1 to 6 (forgetting); accuracy against
+number of corrections; false accusation rate (clear lines escalated) at 80% coverage by
+confidence; memory size; p95 latency; cost per 1,000 decisions at real prices.
+
+Clean condition: reviewer noise 0, seed 0, arms B and D, to measure the cost of the wrong verdicts.
+
+## Hypotheses and decision rules
+
+1. H1: D beats B on rounds 7 and 8 by at least 2 points.
+2. H2: on hidden-practice items, C and D beat B; on written-rule items, B is within 1 point of D.
+3. H3: D lands within 2 points of E at under 5% of E's cost per 1,000 decisions.
+
+Differences are in points with a 95% cluster bootstrap over statements (2,000 draws, seeds pooled).
+A hypothesis holds for a family only if its interval excludes zero (and, for H1, the estimate is at
+least 2 points). It counts for the bet only if it holds on at least two of the three families.
+Every family's result is reported, including where it fails.
+
+Decision table (more than one row can apply):
+
+| Result | What changes |
+|---|---|
+| H1 holds | Bet holds as written: memory first, weights consolidate |
+| D − B interval includes zero | Owned memory and evaluations become the core; weights train only for cost and speed |
+| C beats B (interval excludes zero) | Memory stays a short probation lane; train more often |
+| E beats D by more than 5 points (interval excludes zero) | Lead on sovereignty and cost; re-test with a larger owned model |
+| D matches or beats E | The strongest result for investors and the Base Labs conversation |
+
+Default base: the family with the highest arm-D accuracy; within 1 point, the cheaper one.
+
+## Pilot gates (hour 1, on 50 round-1 cases, before anything else)
+
+- Every owned base model scores at least 70% on written-rule items, or the harness or parser is broken.
+- No frontier model scores above 90% on hidden-practice items, or the hidden practice is guessable.
+
+## Predictions (Claude, 14 Dec 2026, before any model ran)
+
+| Arm | Rounds 7 and 8, all items | Hidden-practice items |
+|---|---|---|
+| A | 85% to 88% | under 15% |
+| B | 87% to 91% | 45% to 75% |
+| C | 89% to 93% | 60% to 85% |
+| D | 90% to 94% | 65% to 85% |
+| E (flagship) | 92% to 96% | 70% to 90% |
+
+H1: about even odds. H2: likely on hidden items, unsure on the written-item tolerance. H3: unlikely
+on accuracy, near certain on cost. Bleed into Institution B: higher for C and D than for B, because
+weights can't be switched off per institution and memory can.
+
+## Deviations from the plan doc, and why
+
+- Reviewers are programmatic, not a frontier model playing a reviewer: exact, reproducible, and
+  no API key needed. Real reviewers come in the next study.
+- The four training variants per correction are label-preserving surface changes, not
+  teacher-model rewrites. A teacher that invents new labelled cases would need the hidden rules,
+  which would give the weights arms information the memory arms don't get.
+- Arm E uses the primary family's memory (one memory, so the frontier comparison is like for like).
+- Settings are chosen for accuracy, not cost: H100s, three seeds for every family, the full learning
+  curve for every arm including Inkling and arm E, frontier models with a high reasoning setting.
+  The owned models answer with thinking off, because their training targets carry no reasoning text
+  and the November runs used the same setting; this is the one place the owned arms are not at their
+  most generous setting, and the report says so.
+- On Tinker, only if its rate limits make the full curve impossible, the learning curve drops to
+  4 points (states 0, 2, 4, 6), recorded below with the date.
+
+## Changes after the first run
+
+(none yet)

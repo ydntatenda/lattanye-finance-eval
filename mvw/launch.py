@@ -1,0 +1,60 @@
+"""Spawn every run on Modal, detached, after the pilot passes. Your machine can sleep.
+
+  python -m mvw.launch --pilot-only     # hour 1: the headroom pilot
+  python -m mvw.launch                  # everything else
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import modal
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def check(cfg):
+    bad = []
+    def walk(x, p=""):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                walk(v, f"{p}{k}.")
+        elif isinstance(x, str) and "FILL" in x and not p.startswith("frontier."):
+            bad.append(p.rstrip("."))
+    walk(cfg)
+    if bad:
+        raise SystemExit("models.yaml still has FILL values: " + ", ".join(bad))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pilot-only", action="store_true")
+    a = ap.parse_args()
+    cfg = yaml.safe_load(open(ROOT / "mvw" / "models.yaml"))
+    check(cfg)
+    if a.pilot_only:
+        print(json.dumps(modal.Function.from_name("mvw", "pilot").remote(), indent=1))
+        return
+    orch = modal.Function.from_name("mvw", "orchestrate")
+    calls = []
+    for fam, m in cfg["owned"].items():
+        curve = cfg["run"]["tinker_curve"] if m["backend"] == "tinker" else "0,1,2,3,4,5,6"
+        for s in cfg["run"]["seeds"]:
+            calls.append({"job": f"{fam}-s{s}", "id": orch.spawn(fam, s, cfg["run"]["noise"], "ABCD", curve).object_id})
+        cc = cfg["run"]["clean_condition"]
+        for s in cc["seeds"]:
+            calls.append({"job": f"{fam}-s{s}-clean", "id": orch.spawn(fam, s, cc["noise"], cc["arms"], "0,6").object_id})
+    fr = modal.Function.from_name("mvw", "frontier")
+    for key, f in cfg["frontier"].items():
+        if "FILL" in (str(f["model_id"]), str(f["input_per_m"])):
+            print(f"skipping {key}: not configured"); continue
+        calls.append({"job": f"frontier-{key}", "id": fr.spawn(key, cfg["run"]["seeds"], cfg["run"]["noise"]).object_id})
+    (ROOT / "mvw_results").mkdir(exist_ok=True)
+    (ROOT / "mvw_results" / "LAUNCH.json").write_text(json.dumps(calls, indent=1))
+    print(json.dumps(calls, indent=1))
+
+
+if __name__ == "__main__":
+    main()

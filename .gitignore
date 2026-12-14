@@ -13,3 +13,9 @@ adapter/*.bin
 # merged weights from the serving fallback stay local and are never committed or uploaded
 merged/
 .hf_cache/
+
+# memory-vs-weights
+mvw_dry/
+mvw_results/
+mvw_data/*
+!mvw_data/BUILD.json

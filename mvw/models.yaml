@@ -1,0 +1,42 @@
+# Filled on the day of the run by `python -m mvw.pick_models`, then checked by a person.
+# Rule: never a model that has a newer release of similar size. Record where every price came from.
+date_checked: FILL
+gpu:
+  type: H100 (Modal)
+  usd_per_hour: FILL            # Modal's listed on-demand price on the day, with source below
+  source: https://modal.com/pricing
+owned:
+  gemma:
+    backend: modal
+    model_id: FILL              # newest Gemma instruct model, roughly 4B to 9B dense (e.g. google/gemma-4-...-it)
+    why: Our planned default base. American, Apache-2.0.
+  qwen:
+    backend: modal
+    model_id: FILL              # newest Qwen instruct model of similar size
+    why: Second family, so the result can't be blamed on one family.
+  inkling:
+    backend: tinker
+    model_id: thinkingmachines/Inkling-2-Mini   # confirm the exact Tinker model name and the licence on the model card
+    why: American, built for fine-tuning; the base Palantir lets its customers fine-tune and own.
+    prices:                     # Tinker's listed rates, used for conclusions even though training is free now
+      input_per_m: 0.15
+      output_per_m: 0.50
+      train_per_m: 0.75
+      source: https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/ (read FILL)
+reference:
+  november_qwen: {model_id: Qwen/Qwen3.5-4B, note: "November v4 model, reference row only, not retrained"}
+frontier:                       # arm E and reference points: current flagship and cheapest tier per lab, each with a high
+                                # reasoning setting, so the rented model is the hardest baseline to beat (raise it if the model allows more)
+  anthropic_flagship: {provider: anthropic, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
+  anthropic_cheapest: {provider: anthropic, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
+  openai_flagship:    {provider: openai, model_id: FILL, reasoning_effort: high, input_per_m: FILL, output_per_m: FILL, source: FILL}
+  openai_cheapest:    {provider: openai, model_id: FILL, reasoning_effort: high, input_per_m: FILL, output_per_m: FILL, source: FILL}
+  google_flagship:    {provider: google, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
+  google_cheapest:    {provider: google, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
+run:
+  seeds: [0, 1, 2]
+  noise: 0.10
+  clean_condition: {noise: 0.0, seeds: [0], arms: BD}   # accuracy with and without the wrong verdicts
+  primary_family: gemma        # arm E uses this family's arm-B memory
+  tinker_curve: "0,1,2,3,4,5,6"   # full curve; drop to "0,2,4,6" only if Tinker's rate limits make it impossible
+  frontier_states: [0, 1, 2, 3, 4, 5, 6]   # arm E learning curve with arm B's memory after every round

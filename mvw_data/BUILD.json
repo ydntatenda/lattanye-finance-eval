@@ -1,0 +1,166 @@
+{
+ "config": {
+  "seed": 20261214,
+  "salt": "mvw-inst-v1",
+  "inst_b_share": 0.3,
+  "lines_per_case": 8,
+  "cases_per_round": 300,
+  "train_rounds": 6,
+  "heldout_rounds": 2,
+  "inst_b_cases": 600,
+  "hidden_include_p": 0.6,
+  "heldout_year": 2024
+ },
+ "statements": 900,
+ "municipalities_A": 197,
+ "municipalities_B": 58,
+ "statements_A_early": 558,
+ "statements_A_heldout_year": 151,
+ "statements_B": 191,
+ "counts": {
+  "round_1": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 530,
+   "hidden_items": 236,
+   "cases_with_hidden": 179,
+   "rules": {
+    "R2": 204,
+    "none": 1707,
+    "HA2": 55,
+    "R1": 158,
+    "HA1": 163,
+    "HA3": 102,
+    "R3": 11
+   }
+  },
+  "round_2": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 509,
+   "hidden_items": 246,
+   "cases_with_hidden": 179,
+   "rules": {
+    "none": 1720,
+    "HA1": 171,
+    "R1": 150,
+    "R2": 201,
+    "R3": 7,
+    "HA3": 101,
+    "HA2": 50
+   }
+  },
+  "round_3": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 506,
+   "hidden_items": 235,
+   "cases_with_hidden": 178,
+   "rules": {
+    "R2": 212,
+    "none": 1735,
+    "HA1": 159,
+    "R1": 135,
+    "HA3": 95,
+    "HA2": 58,
+    "R3": 6
+   }
+  },
+  "round_4": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 477,
+   "hidden_items": 228,
+   "cases_with_hidden": 182,
+   "rules": {
+    "none": 1758,
+    "HA1": 165,
+    "R1": 171,
+    "R2": 177,
+    "HA3": 84,
+    "HA2": 38,
+    "R3": 7
+   }
+  },
+  "round_5": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 489,
+   "hidden_items": 232,
+   "cases_with_hidden": 182,
+   "rules": {
+    "R2": 212,
+    "none": 1739,
+    "R1": 145,
+    "HA3": 97,
+    "HA2": 29,
+    "HA1": 172,
+    "R3": 6
+   }
+  },
+  "round_6": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 450,
+   "hidden_items": 226,
+   "cases_with_hidden": 178,
+   "rules": {
+    "none": 1786,
+    "HA3": 92,
+    "HA1": 164,
+    "HA2": 33,
+    "R1": 136,
+    "R2": 183,
+    "R3": 6
+   }
+  },
+  "round_7": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 453,
+   "hidden_items": 275,
+   "cases_with_hidden": 191,
+   "rules": {
+    "none": 1750,
+    "HA3": 110,
+    "HA2": 34,
+    "HA1": 197,
+    "R2": 160,
+    "R3": 14,
+    "R1": 135
+   }
+  },
+  "round_8": {
+   "cases": 300,
+   "lines": 2400,
+   "escalate": 489,
+   "hidden_items": 261,
+   "cases_with_hidden": 189,
+   "rules": {
+    "none": 1726,
+    "HA3": 108,
+    "R1": 155,
+    "R2": 182,
+    "R3": 11,
+    "HA2": 33,
+    "HA1": 185
+   }
+  },
+  "inst_b": {
+   "cases": 600,
+   "lines": 4800,
+   "escalate": 893,
+   "hidden_items": 171,
+   "cases_with_hidden": 143,
+   "rules": {
+    "none": 3808,
+    "HB3": 78,
+    "R1": 322,
+    "HB1": 115,
+    "R2": 370,
+    "HB2": 99,
+    "R3": 8
+   }
+  }
+ }
+}
