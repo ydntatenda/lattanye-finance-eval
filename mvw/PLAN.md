@@ -220,3 +220,12 @@ Decided on 14 December 2026, after the models and prices were read and before an
   so about 8 GPUs were running, mostly idle between calls, and spend ran at about $22 an hour against a $35
   estimate for the whole of Gemma. With the cap, calls queue on busy GPUs. This changes speed and cost only:
   every call still goes to the same model with the same settings.
+- 2026-12-14, stage 1 halted at about 23:30 UTC with $43.28 of Modal spend. What happened, in order:
+  (1) gemma seed 1 failed at 22:35 on the pre-registered overfit check of its round-3 arm C training (loss 0.546
+  at the start, 0.547 at the end); cause not found; not relaunched. (2) Modal restarted the orchestrator
+  containers of gemma seed 0 (22:02), gemma seed 2 (22:51) and inkling seed 2 (22:34); a run has no resume, so
+  each began again from round 0. (3) At about 23:30 Modal stopped every container in the workspace ("Input rate
+  limit (0/s) exceeded"). The pending gemma seed 0 and seed 2 runs and the three frontier jobs were then
+  cancelled by hand so they could not restart from scratch unattended. Complete: gemma clean condition (seed 0,
+  noise 0). Incomplete and to be rerun in full: gemma seeds 0, 1, 2; all frontier jobs. Inkling's four runs
+  were left queued. No result from an incomplete run is used.
