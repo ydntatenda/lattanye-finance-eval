@@ -190,3 +190,9 @@ Decided on 14 December 2026, after the models and prices were read and before an
   was not adopted: 512 replies took 81 s against 44 s (46 s against 20 s with an adapter) and a 128-example
   training took 410 s against 285 s, so the lower hourly price bought nothing. Timings are in mvw/timings/.
   The code can still place a family on an L40S (owned.<family>.gpu in models.yaml).
+- 2026-12-14. Staged run, fixed before any results exist (only the pilot and timing runs have been made; no arm
+  has been run on any model). Stage 1 runs Gemma and Inkling. A hypothesis counts if it holds on both. If they
+  disagree on any hypothesis, stage 2 runs Qwen with the identical design, and the original rule applies: it
+  counts if it holds on at least two of the three families. Qwen is run only to break a disagreement, and this
+  rule was fixed before stage 1's results. Reason: cost. The Modal spend is held to the free monthly credits,
+  which do not cover two Modal families.
