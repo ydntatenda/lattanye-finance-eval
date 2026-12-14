@@ -49,14 +49,20 @@ def run_pilot(cfg: dict, data_root: Path, out: Path) -> dict:
     for key, f in cfg["frontier"].items():
         if "FILL" in (str(f["model_id"]), str(f["input_per_m"])):
             continue
+        if f.get("skip"):
+            res[key] = {"skipped": f["skip"]}
+            continue
         if not APIBackend.has_key(f["provider"]):
             res[key] = {"skipped": f"no key for {f['provider']}"}
             continue
         b = APIBackend(f["provider"], f["model_id"], {"input_per_m": float(f["input_per_m"]), "output_per_m": float(f["output_per_m"])},
                    thinking_budget=f.get("thinking_budget"), reasoning_effort=f.get("reasoning_effort"))
-        res[key] = score(cases, b.generate(convs))
-        if res[key]["errors"]:
-            fails.append(f"{key}: {res[key]['errors']} of {res[key]['calls']} calls failed ({res[key]['first_error']})")
+        try:
+            res[key] = score(cases, b.generate(convs))
+        except RuntimeError as e:   # calls failed after retries: report it, score nothing
+            res[key] = {"failed": str(e)}
+            fails.append(str(e))
+            continue
         if res[key]["hidden_acc"] > 0.90:
             fails.append(f"{key} hidden-practice accuracy {res[key]['hidden_acc']:.1%} > 90%")
     report = {"results": res, "gate_failures": fails, "passed": not fails}

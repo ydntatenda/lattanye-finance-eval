@@ -50,6 +50,8 @@ def main():
     for key, f in cfg["frontier"].items():
         if "FILL" in (str(f["model_id"]), str(f["input_per_m"])):
             print(f"skipping {key}: not configured"); continue
+        if f.get("skip"):
+            print(f"skipping {key}: {f['skip']}"); continue
         seeds = f.get("seeds", cfg["run"]["seeds"])  # per-model seed list in models.yaml
         calls.append({"job": f"frontier-{key}", "seeds": seeds, "id": fr.spawn(key, seeds, cfg["run"]["noise"]).object_id})
     (ROOT / "mvw_results").mkdir(exist_ok=True)

@@ -336,6 +336,16 @@ class TinkerBackend:
 # ---------------------------------------------------------------- frontier APIs (arm E)
 
 
+def _scrub(msg: str) -> str:
+    """Error text that is safe to log: no key values, whether they came from the environment or a URL."""
+    import re
+    for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "TINKER_API_KEY", "HF_TOKEN"):
+        v = os.environ.get(k)
+        if v:
+            msg = msg.replace(v, f"<{k}>")
+    return re.sub(r"([?&](?:key|api_key|token)=)[^&\s)]+", r"\g<1><redacted>", msg)
+
+
 class APIBackend:
     """Frontier models for arm E, through each provider's HTTP API. Prices per million tokens
     come from mvw/models.yaml, filled on the day of the run from each provider's pricing page."""
@@ -387,7 +397,7 @@ class APIBackend:
                     i_t, o_t = j["usage"]["input_tokens"], j["usage"]["output_tokens"]
                 elif self.provider == "google":
                     r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_id}:generateContent",
-                                      timeout=300, params={"key": os.environ["GEMINI_API_KEY"]},
+                                      timeout=300, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},  # header, never the URL: URLs end up in error messages and logs
                                       json={"systemInstruction": {"parts": [{"text": sys_msg}]},
                                             "contents": [{"role": "user", "parts": [{"text": conv[1]["content"]}]}],
                                             # Gemini 3+ sets thinking by level (reasoning_effort in models.yaml); older models by token budget
@@ -402,11 +412,15 @@ class APIBackend:
                 usd = i_t / 1e6 * self.prices["input_per_m"] + o_t / 1e6 * self.prices["output_per_m"]
                 return {"text": txt, "input_tokens": i_t, "output_tokens": o_t, "latency_s": time.time() - t0, "gpu_s": 0.0, "usd": usd}
             except Exception as e:  # retried, never scored as an answer
-                err = str(e)
+                err = _scrub(str(e))
                 time.sleep(min(60, 2 ** attempt))
         return {"text": "", "input_tokens": 0, "output_tokens": 0, "latency_s": time.time() - t0, "gpu_s": 0.0, "usd": 0.0, "error": err}
 
     def generate(self, convs, adapter=None, meta=None):
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(self.workers) as ex:
-            return list(ex.map(self._one, convs))
+            outs = list(ex.map(self._one, convs))
+        bad = [o["error"] for o in outs if o.get("error")]
+        if bad:  # a call that failed six times is a broken key, quota or request: stop, never score it as an answer
+            raise RuntimeError(f"{self.family}: {len(bad)} of {len(outs)} calls failed after retries: {bad[0][:300]}")
+        return outs

@@ -221,6 +221,8 @@ def frontier(key: str, seeds: list[int] | None = None, noise: float = 0.10):
     from mvw.frontier import run_frontier
     cfg = _cfg()
     prim = cfg["run"]["primary_family"]
+    if cfg["frontier"][key].get("skip"):
+        print(f"skipping {key}: {cfg['frontier'][key]['skip']}"); return
     if not APIBackend.has_key(cfg["frontier"][key]["provider"]):
         print(f"skipping {key}: no key for {cfg['frontier'][key]['provider']} in the mvw-keys secret"); return
     seeds = seeds if seeds is not None else cfg["frontier"][key].get("seeds", cfg["run"]["seeds"])  # per-model seed list
