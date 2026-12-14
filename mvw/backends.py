@@ -138,16 +138,20 @@ class ModalBackend:
 
     backend = "modal"
 
-    def __init__(self, family: str, model_id: str, app_name: str = "mvw"):
+    # deployed class and function per GPU type (mvw/modal_app.py); a model's GPU is owned.<family>.gpu in models.yaml
+    BY_GPU = {"A100-80GB": ("Generator", "train_lora"), "L40S": ("GeneratorL40S", "train_lora_l40s")}
+
+    def __init__(self, family: str, model_id: str, app_name: str = "mvw", gpu: str = "A100-80GB"):
         import modal
         self.family, self.model_id = family, model_id
-        self.gen_cls = modal.Cls.from_name(app_name, "Generator")(model_id=model_id)
-        self.train_fn = modal.Function.from_name(app_name, "train_lora")
+        gen, train = self.BY_GPU[gpu]
+        self.gen_cls = modal.Cls.from_name(app_name, gen)(model_id=model_id)
+        self.train_fn = modal.Function.from_name(app_name, train)
 
     def generate(self, convs, adapter=None, meta=None):
         out = []
-        for i in range(0, len(convs), 512):
-            out += self.gen_cls.generate.remote(convs[i:i + 512], adapter)
+        for i in range(0, len(convs), 2048):   # vLLM batches internally; large calls keep the GPU full
+            out += self.gen_cls.generate.remote(convs[i:i + 2048], adapter)
         return out
 
     def train(self, examples, init_adapter, name, seed):

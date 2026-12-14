@@ -41,6 +41,14 @@ def _cfg():
     return yaml.safe_load(open("/root/mvw/models.yaml"))
 
 
+def _usd_h(gpu_name: str) -> float:
+    """Listed hourly price of a GPU type, from models.yaml (the A100-80GB under gpu, others under gpu_other)."""
+    cfg = _cfg()
+    if gpu_name == GPU:
+        return float(cfg["gpu"]["usd_per_hour"])
+    return float(cfg["gpu_other"][gpu_name]["usd_per_hour"])
+
+
 def _template_kwargs(model_id):
     for m in _cfg()["owned"].values():
         if m.get("model_id") == model_id:
@@ -67,12 +75,11 @@ def _chat_ids(tok, conv, target=None, kwargs=None):
     return pid, tok(f, add_special_tokens=False)["input_ids"]
 
 
-@app.cls(gpu=GPU, image=image, volumes=VOLS, secrets=[keys], timeout=3 * 3600, scaledown_window=180, max_containers=12)
-class Generator:
-    model_id: str = modal.parameter()
+class _GeneratorImpl:
+    """vLLM serving, shared by the per-GPU classes below. The GPU type changes cost, not the model or its settings."""
+    GPU_NAME = GPU
 
-    @modal.enter()
-    def load(self):
+    def _load(self):
         from vllm import LLM, SamplingParams
         common = dict(model=self.model_id, enable_lora=True, max_lora_rank=16, max_loras=4, max_model_len=8192,
                       gpu_memory_utilization=0.90, seed=0)
@@ -85,11 +92,10 @@ class Generator:
                 self.llm = LLM(**common)
         self.tok = self.llm.get_tokenizer()
         self.params = SamplingParams(temperature=0.0, max_tokens=1200, seed=0)
-        self.usd_h = float(_cfg()["gpu"]["usd_per_hour"])
+        self.usd_h = _usd_h(self.GPU_NAME)
         self.kw = _template_kwargs(self.model_id)
 
-    @modal.method()
-    def generate(self, convs, adapter=None):
+    def _generate(self, convs, adapter=None):
         from vllm import TokensPrompt
         from vllm.lora.request import LoRARequest
         lora = None
@@ -106,8 +112,50 @@ class Generator:
                  "latency_s": per, "gpu_s": per, "usd": per * self.usd_h / 3600} for o in outs]
 
 
-@app.function(gpu=GPU, image=image, volumes=VOLS, secrets=[keys], timeout=3 * 3600, max_containers=12)
-def train_lora(model_id, examples, init_adapter, name, seed, lr=1e-4, epochs=2, batch=16, micro=4, rank=16):
+_GEN = dict(image=image, volumes=VOLS, secrets=[keys], timeout=3 * 3600, scaledown_window=180, max_containers=12)
+
+
+@app.cls(gpu=GPU, **_GEN)
+class Generator(_GeneratorImpl):
+    model_id: str = modal.parameter()
+
+    @modal.enter()
+    def load(self):
+        self._load()
+
+    @modal.method()
+    def generate(self, convs, adapter=None):
+        return self._generate(convs, adapter)
+
+
+@app.cls(gpu="L40S", **_GEN)
+class GeneratorL40S(_GeneratorImpl):
+    GPU_NAME = "L40S"
+    model_id: str = modal.parameter()
+
+    @modal.enter()
+    def load(self):
+        self._load()
+
+    @modal.method()
+    def generate(self, convs, adapter=None):
+        return self._generate(convs, adapter)
+
+
+_TRAIN = dict(image=image, volumes=VOLS, secrets=[keys], timeout=3 * 3600, max_containers=12)
+
+
+@app.function(gpu=GPU, **_TRAIN)
+def train_lora(model_id, examples, init_adapter, name, seed):
+    return _train_lora_impl(model_id, examples, init_adapter, name, seed, GPU)
+
+
+@app.function(gpu="L40S", **_TRAIN)
+def train_lora_l40s(model_id, examples, init_adapter, name, seed):
+    return _train_lora_impl(model_id, examples, init_adapter, name, seed, "L40S")
+
+
+def _train_lora_impl(model_id, examples, init_adapter, name, seed, gpu_name, lr=1e-4, epochs=2, batch=16, micro=4, rank=16):
     import random
     import torch
     from peft import LoraConfig, PeftModel, get_peft_model
@@ -182,7 +230,7 @@ def train_lora(model_id, examples, init_adapter, name, seed, lr=1e-4, epochs=2, 
     tok.save_pretrained(out)
     adapters.commit()
     wall = time.time() - t0
-    usd_h = float(_cfg()["gpu"]["usd_per_hour"])
+    usd_h = _usd_h(gpu_name)
     return {"adapter": name, "steps": len(losses), "loss_first": losses[0], "loss_last": losses[-1],
             "train_tokens": n_tokens * epochs, "overfit_check": check, "wall_s": wall, "usd": wall * usd_h / 3600}
 

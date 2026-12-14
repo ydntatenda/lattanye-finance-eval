@@ -5,9 +5,12 @@ gpu:
   type: A100-80GB (Modal)
   usd_per_hour: 2.6892          # listed as $0.000747 / sec for "Nvidia A100, 80 GB" (x 3600)
   source: https://modal.com/pricing (read 2026-12-14)
+gpu_other:
+  L40S: {usd_per_hour: 1.9908, source: "https://modal.com/pricing (read 2026-12-14; listed as $0.000553 / sec)"}
 owned:
   gemma:
     backend: modal
+    gpu: A100-80GB              # L40S was timed on 2026-12-14 and not adopted: 1.8x to 2.3x slower to generate and 1.4x slower to train, so no cheaper overall (mvw/timings/)
     model_id: google/gemma-4-E4B-it   # 8.0B total, 4.5B effective; released 2026-03-02; Apache-2.0; not gated
     why: Our planned default base. American, Apache-2.0.
     checked: >-
@@ -51,7 +54,7 @@ frontier:                       # arm E and reference points: current flagship a
   # OpenAI reasoning.effort, Google thinkingConfig.thinkingLevel). The current Claude models reject a thinking token budget.
   anthropic_flagship: {provider: anthropic, model_id: claude-fable-5-2, reasoning_effort: high, seeds: [0, 1, 2], role: h3, input_per_m: 8.00, output_per_m: 40.00, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14)"}
   anthropic_cheapest: {provider: anthropic, model_id: claude-haiku-5-5, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.10, output_per_m: 0.50, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14; prompts up to 100K tokens)"}
-  openai_flagship:    {provider: openai, model_id: gpt-6.3-astra, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 8.00, output_per_m: 40.00, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier, up to 272K input)"}
+  openai_flagship:    {provider: openai, model_id: gpt-6.3-astra, skip: "cost decision 2026-12-14: about $36 pay-as-you-go for one reference row (pilot: $0.0184 a call at low reasoning); may be run later as a reference", reasoning_effort: low, seeds: [0], role: reference, input_per_m: 8.00, output_per_m: 40.00, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier, up to 272K input)"}
   openai_cheapest:    {provider: openai, model_id: gpt-6-luna, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.10, output_per_m: 0.50, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier)"}
   google_flagship:    {provider: google, model_id: gemini-4-carbon, skip: "pilot 2026-12-14: all 50 calls returned HTTP 402 Payment Required (the Google account has no billing); remove this key once billing is on, then relaunch only this job", reasoning_effort: low, seeds: [0], role: reference, input_per_m: 4.00, output_per_m: 20.00, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; ai.google.dev/gemini-api/docs/pricing redirects here)"}
   google_cheapest:    {provider: google, model_id: gemini-3.1-flash-lite, skip: "pilot 2026-12-14: all 50 calls returned HTTP 402 Payment Required (the Google account has no billing); remove this key once billing is on, then relaunch only this job", reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.25, output_per_m: 1.50, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; cheapest model open to new projects, gemini-2.5-flash-lite at 0.10/0.40 is limited to existing 2.5 users)"}

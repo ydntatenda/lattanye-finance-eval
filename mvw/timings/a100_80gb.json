@@ -1,0 +1,64 @@
+{
+ "gemma": {
+  "model": "google/gemma-4-E4B-it",
+  "n_train_examples": 128,
+  "gen_base_cold": {
+   "outer_wall_s": 59.6,
+   "gpu_s_total": 44.3,
+   "n": 512,
+   "out_tok_mean": 600.578125,
+   "in_tok_mean": 971.71484375
+  },
+  "gen_base_warm": {
+   "outer_wall_s": 44.8,
+   "gpu_s_total": 44.1,
+   "n": 512,
+   "out_tok_mean": 600.578125,
+   "in_tok_mean": 971.71484375
+  },
+  "gen_adapter": {
+   "outer_wall_s": 20.6,
+   "gpu_s_total": 19.8,
+   "n": 512,
+   "out_tok_mean": 233.349609375,
+   "in_tok_mean": 971.71484375
+  },
+  "train": {
+   "outer_wall_s": 403.4,
+   "wall_s": 285.2,
+   "steps": 16,
+   "train_tokens": 301896
+  }
+ },
+ "qwen": {
+  "model": "Qwen/Qwen3.5-9B",
+  "n_train_examples": 128,
+  "gen_base_cold": {
+   "outer_wall_s": 86.5,
+   "gpu_s_total": 78.0,
+   "n": 512,
+   "out_tok_mean": 418.498046875,
+   "in_tok_mean": 977.205078125
+  },
+  "gen_base_warm": {
+   "outer_wall_s": 79.4,
+   "gpu_s_total": 78.3,
+   "n": 512,
+   "out_tok_mean": 417.681640625,
+   "in_tok_mean": 977.205078125
+  },
+  "gen_adapter": {
+   "outer_wall_s": 58.1,
+   "gpu_s_total": 56.9,
+   "n": 512,
+   "out_tok_mean": 200.70703125,
+   "in_tok_mean": 977.205078125
+  },
+  "train": {
+   "outer_wall_s": 617.9,
+   "wall_s": 458.8,
+   "steps": 16,
+   "train_tokens": 301484
+  }
+ }
+}

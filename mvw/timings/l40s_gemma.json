@@ -1,0 +1,33 @@
+{
+ "gemma": {
+  "model": "google/gemma-4-E4B-it",
+  "n_train_examples": 128,
+  "gen_base_cold": {
+   "outer_wall_s": 233.7,
+   "gpu_s_total": 83.4,
+   "n": 512,
+   "out_tok_mean": 606.072265625,
+   "in_tok_mean": 971.71484375
+  },
+  "gen_base_warm": {
+   "outer_wall_s": 82.0,
+   "gpu_s_total": 80.9,
+   "n": 512,
+   "out_tok_mean": 599.96875,
+   "in_tok_mean": 971.71484375
+  },
+  "gen_adapter": {
+   "outer_wall_s": 46.6,
+   "gpu_s_total": 45.6,
+   "n": 512,
+   "out_tok_mean": 233.3984375,
+   "in_tok_mean": 971.71484375
+  },
+  "train": {
+   "outer_wall_s": 420.8,
+   "wall_s": 410.1,
+   "steps": 16,
+   "train_tokens": 301896
+  }
+ }
+}

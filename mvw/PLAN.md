@@ -179,3 +179,14 @@ Decided on 14 December 2026, after the models and prices were read and before an
 - 2026-12-14. Tooling, no change to the design: the Modal image pins vllm 0.35.0 (unpinned, pip installed
   vllm 0.19.1, which cannot load Gemma 4), and Inkling prompts are rendered with Thinking Machines' tml-renderers
   package, because Tinker offers no Hugging Face tokenizer for Inkling.
+- 2026-12-14. Pilot (50 round-1 cases): both pre-registered gates passed. Written-rule accuracy: Gemma 87.9%,
+  Qwen 89.3%, Inkling 100%. No frontier model scored above 0% on hidden-practice items.
+- 2026-12-14. gpt-6.3-astra is not run for now: a cost decision (about $36 of pay-as-you-go spend for one
+  reference row, from the pilot's measured $0.0184 a call). It may be run later as a reference. gpt-6-luna stays.
+- 2026-12-14. The two Gemini models are not run for now: every pilot call returned HTTP 402 (no billing on the
+  AI Studio account). They will be run later through Vertex AI on Google Cloud credits, as reference rows.
+  Neither change touches H3, which is judged on claude-fable-5-2 only.
+- 2026-12-14. GPU: both Modal families stay on the A100-80GB. Gemma was timed on an L40S as a cost saving and it
+  was not adopted: 512 replies took 81 s against 44 s (46 s against 20 s with an adapter) and a 128-example
+  training took 410 s against 285 s, so the lower hourly price bought nothing. Timings are in mvw/timings/.
+  The code can still place a family on an L40S (owned.<family>.gpu in models.yaml).
