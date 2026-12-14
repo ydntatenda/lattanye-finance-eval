@@ -1,38 +1,53 @@
 # Filled on the day of the run by `python -m mvw.pick_models`, then checked by a person.
 # Rule: never a model that has a newer release of similar size. Record where every price came from.
-date_checked: FILL
+date_checked: 2026-12-14
 gpu:
   type: A100-80GB (Modal)
-  usd_per_hour: FILL            # Modal's listed on-demand price on the day, with source below
-  source: https://modal.com/pricing
+  usd_per_hour: 2.6892          # listed as $0.000747 / sec for "Nvidia A100, 80 GB" (x 3600)
+  source: https://modal.com/pricing (read 2026-12-14)
 owned:
   gemma:
     backend: modal
-    model_id: FILL              # newest Gemma instruct model, roughly 4B to 9B dense (e.g. google/gemma-4-...-it)
+    model_id: google/gemma-4-E4B-it   # 8.0B total, 4.5B effective; released 2026-03-02; Apache-2.0; not gated
     why: Our planned default base. American, Apache-2.0.
+    checked: >-
+      Newest Gemma instruct model in the 4B-9B range on huggingface.co/google (read 2026-12-14). The later
+      E4B uploads (Apr-Jun 2026) are quantised or assistant variants of this same model. gemma-4-12B-it
+      (2026-05-23) is newer but 12B, outside the pre-registered size range.
   qwen:
     backend: modal
-    model_id: FILL              # newest Qwen instruct model of similar size
+    model_id: Qwen/Qwen3.5-4B   # 4.66B; released 2026-02-27; Apache-2.0; not gated
     why: Second family, so the result can't be blamed on one family.
+    checked: >-
+      Newest Qwen instruct model in the 4B-9B range on huggingface.co/Qwen (read 2026-12-14). Qwen 3.6, 3.8
+      and 4 (Apr-Dec 2026) have no model under 27B. Qwen3.5-9B (9.65B, same release) is the alternative;
+      4B was taken because it is closest to Gemma E4B's 4.5B effective parameters.
   inkling:
     backend: tinker
-    model_id: thinkingmachines/Inkling-2-Mini   # confirm the exact Tinker model name and the licence on the model card
+    model_id: "thinkingmachines/Inkling-2-Mini:peft:65536:free"   # Tinker's free variant (64K context, rate-limited); the plain name thinkingmachines/Inkling-2-Mini is billed
+    chat_template_kwargs: {reasoning_effort: none}   # template has no enable_thinking; "none" renders "Thinking effort level: 0". Model card: the minimum does not fully disable reasoning
+    licence: Apache-2.0 (plus Thinking Machines' Model Acceptable Use Policy), https://huggingface.co/thinkingmachines/Inkling-2-Mini (read 2026-12-14)
+    checked: >-
+      26.4B total, 3.4B active (5.4B effective per token with its three looped passes). Released 2026-11-17.
+      Nothing newer of similar size: Inkling-2-Mini-Base (2026-12-09) is the non-instruct base, Inkling 2 Small is 594B.
     why: American, built for fine-tuning; the base Palantir lets its customers fine-tune and own.
     prices:                     # Tinker's listed rates, used for conclusions even though training is free now
       input_per_m: 0.15
       output_per_m: 0.50
       train_per_m: 0.75
-      source: https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/ (read FILL)
+      source: https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/ (read 2026-12-14)
 reference:
   november_qwen: {model_id: Qwen/Qwen3.5-4B, note: "November v4 model, reference row only, not retrained"}
 frontier:                       # arm E and reference points: current flagship and cheapest tier per lab, each with a high
                                 # reasoning setting, so the rented model is the hardest baseline to beat (raise it if the model allows more)
-  anthropic_flagship: {provider: anthropic, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
-  anthropic_cheapest: {provider: anthropic, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
-  openai_flagship:    {provider: openai, model_id: FILL, reasoning_effort: high, input_per_m: FILL, output_per_m: FILL, source: FILL}
-  openai_cheapest:    {provider: openai, model_id: FILL, reasoning_effort: high, input_per_m: FILL, output_per_m: FILL, source: FILL}
-  google_flagship:    {provider: google, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
-  google_cheapest:    {provider: google, model_id: FILL, thinking_budget: 8000, input_per_m: FILL, output_per_m: FILL, source: FILL}
+  # Thinking depth is set by reasoning_effort for every provider (Anthropic output_config.effort with adaptive thinking,
+  # OpenAI reasoning.effort, Google thinkingConfig.thinkingLevel). The current Claude models reject a thinking token budget.
+  anthropic_flagship: {provider: anthropic, model_id: claude-fable-5-2, reasoning_effort: high, input_per_m: 8.00, output_per_m: 40.00, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14)"}
+  anthropic_cheapest: {provider: anthropic, model_id: claude-haiku-5-5, reasoning_effort: high, input_per_m: 0.10, output_per_m: 0.50, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14; prompts up to 100K tokens)"}
+  openai_flagship:    {provider: openai, model_id: gpt-6.3-astra, reasoning_effort: high, input_per_m: 8.00, output_per_m: 40.00, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier, up to 272K input)"}
+  openai_cheapest:    {provider: openai, model_id: gpt-6-luna, reasoning_effort: high, input_per_m: 0.10, output_per_m: 0.50, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier)"}
+  google_flagship:    {provider: google, model_id: gemini-4-carbon, reasoning_effort: high, input_per_m: 4.00, output_per_m: 20.00, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; ai.google.dev/gemini-api/docs/pricing redirects here)"}
+  google_cheapest:    {provider: google, model_id: gemini-3.1-flash-lite, reasoning_effort: high, input_per_m: 0.25, output_per_m: 1.50, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; cheapest model open to new projects, gemini-2.5-flash-lite at 0.10/0.40 is limited to existing 2.5 users)"}
 run:
   seeds: [0, 1, 2]
   noise: 0.10

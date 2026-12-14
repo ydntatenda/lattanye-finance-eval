@@ -341,7 +341,12 @@ class APIBackend:
                 if self.provider == "anthropic":
                     r = requests.post("https://api.anthropic.com/v1/messages", timeout=300, headers={
                         "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01", "content-type": "application/json"},
-                        json=({"model": self.model_id, "max_tokens": self.max_tokens + self.thinking_budget, "system": sys_msg,
+                        # Current Claude models (Fable 5.x, Opus 5.x, Sonnet 5.x, Haiku 5.5) reject budget_tokens and
+                        # non-default temperature with a 400: thinking is adaptive and its depth is set by effort.
+                        json=({"model": self.model_id, "max_tokens": 16000, "system": sys_msg, "messages": conv[1:],
+                               "thinking": {"type": "adaptive"}, "output_config": {"effort": self.reasoning_effort}}
+                              if self.reasoning_effort else
+                              {"model": self.model_id, "max_tokens": self.max_tokens + self.thinking_budget, "system": sys_msg,
                                "messages": conv[1:], "thinking": {"type": "enabled", "budget_tokens": self.thinking_budget}}
                               if self.thinking_budget else
                               {"model": self.model_id, "max_tokens": self.max_tokens, "system": sys_msg,
@@ -363,7 +368,9 @@ class APIBackend:
                                       timeout=300, params={"key": os.environ["GEMINI_API_KEY"]},
                                       json={"systemInstruction": {"parts": [{"text": sys_msg}]},
                                             "contents": [{"role": "user", "parts": [{"text": conv[1]["content"]}]}],
-                                            "generationConfig": {"temperature": 0, **({"thinkingConfig": {"thinkingBudget": self.thinking_budget}} if self.thinking_budget else {})}})
+                                            # Gemini 3+ sets thinking by level (reasoning_effort in models.yaml); older models by token budget
+                                            "generationConfig": {"temperature": 0, **({"thinkingConfig": {"thinkingLevel": self.reasoning_effort}} if self.reasoning_effort
+                                                                                      else {"thinkingConfig": {"thinkingBudget": self.thinking_budget}} if self.thinking_budget else {})}})
                     r.raise_for_status(); j = r.json()
                     txt = "".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"])
                     u = j.get("usageMetadata", {})

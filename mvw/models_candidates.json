@@ -1,0 +1,217 @@
+{
+ "gemma": [
+  {
+   "id": "google/gemma-4-E2B-it-qat-w4a16-ct",
+   "params_b": 5.51,
+   "created": "2026-06-04T22:29:35.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-4-E4B-it-qat-w4a16-ct",
+   "params_b": 8.61,
+   "created": "2026-06-04T22:28:22.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-4-E4B-it-qat-mobile-ct",
+   "params_b": 8.67,
+   "created": "2026-06-01T23:41:22.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-4-E2B-it-qat-mobile-ct",
+   "params_b": 5.53,
+   "created": "2026-06-01T23:40:57.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-4-E4B-it-qat-q4_0-unquantized",
+   "params_b": 7.94,
+   "created": "2026-04-30T03:39:04.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-4-E2B-it-qat-q4_0-unquantized",
+   "params_b": 5.1,
+   "created": "2026-04-29T23:37:13.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-4-E2B",
+   "params_b": 5.12,
+   "created": "2026-03-02T19:59:14.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": false
+  },
+  {
+   "id": "google/gemma-4-E2B-it",
+   "params_b": 5.12,
+   "created": "2026-03-02T19:58:09.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-4-E4B",
+   "params_b": 8.0,
+   "created": "2026-03-02T19:57:53.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": false
+  },
+  {
+   "id": "google/gemma-4-E4B-it",
+   "params_b": 8.0,
+   "created": "2026-03-02T19:57:40.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-3n-E2B-it",
+   "params_b": 5.44,
+   "created": "2025-06-12T17:44:07.000Z",
+   "moe": false,
+   "license": "gemma",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-3n-E2B",
+   "params_b": 5.44,
+   "created": "2025-06-12T17:43:51.000Z",
+   "moe": false,
+   "license": "gemma",
+   "instruct_hint": false
+  },
+  {
+   "id": "google/gemma-3n-E4B-it",
+   "params_b": 7.85,
+   "created": "2025-06-03T18:17:07.000Z",
+   "moe": false,
+   "license": "gemma",
+   "instruct_hint": true
+  },
+  {
+   "id": "google/gemma-3n-E4B",
+   "params_b": 7.85,
+   "created": "2025-06-03T18:16:53.000Z",
+   "moe": false,
+   "license": "gemma",
+   "instruct_hint": false
+  }
+ ],
+ "qwen": [
+  {
+   "id": "Qwen/Qwen-Image-2.1-Turbo",
+   "params_b": 7.12,
+   "created": "2026-10-09T04:50:01.000Z",
+   "moe": false,
+   "license": "other",
+   "instruct_hint": false
+  },
+  {
+   "id": "Qwen/Qwen-Image-2.1-PE-I2I",
+   "params_b": 9.41,
+   "created": "2026-09-20T08:46:47.000Z",
+   "moe": false,
+   "license": "other",
+   "instruct_hint": false
+  },
+  {
+   "id": "Qwen/Qwen-Image-2.1-PE-T2I",
+   "params_b": 9.41,
+   "created": "2026-09-20T08:45:29.000Z",
+   "moe": false,
+   "license": "other",
+   "instruct_hint": false
+  },
+  {
+   "id": "Qwen/Qwen-Image-2.1",
+   "params_b": 7.12,
+   "created": "2026-09-14T03:47:26.000Z",
+   "moe": false,
+   "license": "other",
+   "instruct_hint": false
+  },
+  {
+   "id": "Qwen/Qwen-Drive-1.0-4B",
+   "params_b": 4.54,
+   "created": "2026-08-27T08:14:27.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "Qwen/Qwen3.5-4B",
+   "params_b": 4.66,
+   "created": "2026-02-27T14:45:03.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "Qwen/Qwen3.5-4B-Base",
+   "params_b": 4.66,
+   "created": "2026-02-27T13:20:09.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "Qwen/Qwen3.5-9B",
+   "params_b": 9.65,
+   "created": "2026-02-27T12:58:26.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "Qwen/Qwen3.5-9B-Base",
+   "params_b": 9.65,
+   "created": "2026-02-26T16:20:10.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  },
+  {
+   "id": "Qwen/WebWorld-8B",
+   "params_b": 8.19,
+   "created": "2026-02-13T14:13:39.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  }
+ ],
+ "inkling": [
+  {
+   "id": "thinkingmachines/Inkling-2-Mini-Base",
+   "params_b": 26.39,
+   "created": "2026-12-09T21:59:57.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": false
+  },
+  {
+   "id": "thinkingmachines/Inkling-2-Mini",
+   "params_b": 26.39,
+   "created": "2026-11-17T00:26:57.000Z",
+   "moe": false,
+   "license": "apache-2.0",
+   "instruct_hint": true
+  }
+ ],
+ "providers": {}
+}
