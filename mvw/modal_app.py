@@ -23,7 +23,7 @@ GPU = "A100-80GB"
 image = (modal.Image.debian_slim(python_version="3.12")
          # vLLM is pinned: unpinned, pip kept the newest transformers and backtracked to vllm 0.19.1, which cannot
          # load Gemma 4 (per-layer head sizes). vllm 0.35.0 (2026-12-08) requires transformers>=5.16.1,<5.26.0 and torch 2.14.0.
-         .pip_install("vllm==0.35.0", "transformers>=5.16.1,<5.26.0", "peft", "accelerate", "pyyaml", "requests", "tinker", "huggingface_hub", "numpy")
+         .pip_install("vllm==0.35.0", "transformers>=5.16.1,<5.26.0", "peft", "accelerate", "pyyaml", "requests", "tinker", "tml-renderers", "huggingface_hub", "numpy")  # tml-renderers: Inkling prompts on Tinker
          .env({"HF_HOME": "/hf", "VLLM_ALLOW_RUNTIME_LORA_UPDATING": "1"})
          .add_local_python_source("mvw")
          .add_local_dir(str(ROOT / "mvw_data"), "/root/mvw_data")
@@ -242,10 +242,10 @@ def pilot():
 
 
 @app.function(image=image, volumes=VOLS, secrets=[keys], timeout=2 * 3600, cpu=2)
-def smoke():
+def smoke(only: str = ""):
     """Ten-minute check before anything big: for every owned model, generate on 4 cases, train a
     tiny adapter on 16 examples (overfit-8 check included), generate with it, and parse. Stops on
-    the first failure with the reason."""
+    the first failure with the reason. `--only inkling` (comma-separated families) reruns part of it."""
     import random
     from mvw import harness
     from mvw.reviewer import review_round, strip, visible
@@ -257,6 +257,8 @@ def smoke():
     exs = make_examples(vis, random.Random(0), n_variants=0)
     report = {}
     for fam, m in cfg["owned"].items():
+        if only and fam not in only.split(","):
+            continue
         b = make_backend(m["backend"], fam, cfg, Path("/results/smoke") / fam)
         convs = [harness.prompt(strip(c)) for c in cases[:4]]
         base = b.generate(convs)

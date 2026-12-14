@@ -28,6 +28,7 @@ owned:
     backend: tinker
     model_id: "thinkingmachines/Inkling-2-Mini:peft:65536:free"   # Tinker's free variant (64K context, rate-limited); the plain name thinkingmachines/Inkling-2-Mini is billed
     chat_template_kwargs: {reasoning_effort: none}   # template has no enable_thinking; "none" renders "Thinking effort level: 0". Model card: the minimum does not fully disable reasoning
+    max_tokens: 4096   # output limit per reply. At effort 0 Inkling still thinks for about 900 tokens, and the 1,200 limit used for Gemma and Qwen cut 2 of 12 answers off mid-JSON (probe, 2026-12-14)
     licence: Apache-2.0 (plus Thinking Machines' Model Acceptable Use Policy), https://huggingface.co/thinkingmachines/Inkling-2-Mini (read 2026-12-14)
     checked: >-
       26.4B total, 3.4B active (5.4B effective per token with its three looped passes). Released 2026-11-17.

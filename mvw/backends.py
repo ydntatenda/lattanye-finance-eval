@@ -181,33 +181,46 @@ class TinkerBackend:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.paths = {}  # adapter name -> {"state": tinker path, "sampler": tinker path}
         self._samplers = {}
-        self._tok = None
+        self._renderer = None
         idx = self.dir / "adapters.json"
         if idx.exists():
             self.paths = json.loads(idx.read_text())
 
+    # Thinking Machines models have no Hugging Face tokenizer on Tinker (get_tokenizer raises): prompts are
+    # rendered, and replies parsed, with the tml-renderers package. Same effort names as the model's chat template.
+    EFFORT = {"none": 0.0, "minimal": 0.1, "low": 0.2, "medium": 0.7, "high": 0.9, "xhigh": 0.99, "max": 0.99}
+
     @property
-    def tok(self):
-        if self._tok is None:
-            self._tok = _ready(self.service.create_sampling_client(base_model=self.model_id), "sample").get_tokenizer()
-        return self._tok
+    def renderer(self):
+        if self._renderer is None:
+            from tml_renderers import renderers
+            eff = self.template_kwargs.get("reasoning_effort", "none")
+            self._renderer = renderers.Inkling2(effort=self.EFFORT[eff] if isinstance(eff, str) else float(eff))
+        return self._renderer
 
-    def _render(self, conv, target=None):
-        """Same rendering as the Modal side: chat template with the configured kwargs (thinking
-        off), and the system turn folded into the user turn if the template refuses it."""
-        kw = self.template_kwargs
+    def _msgs(self, conv):
+        from tml_renderers import chat
+        return chat.OpenAIMessage.from_openai_chat_dicts([{"role": m["role"], "content": m["content"]} for m in conv])
 
-        def ids(c, gen):
-            txt = self.tok.apply_chat_template(c, tokenize=False, add_generation_prompt=gen, **kw)
-            return self.tok(txt, add_special_tokens=False)["input_ids"]
+    def _prompt(self, conv):
+        """(Tinker ModelInput, token count, parser) for a conversation, at the configured thinking effort."""
+        from tml_renderers import tinker as tml_tinker
+        spans, parser = self.renderer.render_for_completion(self._msgs(conv))
+        mi = tml_tinker.token_spans_to_tinker_model_input(spans)
+        return mi, len(mi.to_ints()), parser
+
+    def _reply_text(self, parser, toks):
+        """The model's answer text, without its thinking. A reply cut off mid-message (token limit) keeps
+        whatever text was complete; if nothing parses, the raw decoded tokens are returned for the harness parser."""
+        from tml_renderers import chat
         try:
-            prompt = ids(conv, True)
-        except Exception:
-            conv = [{"role": "user", "content": conv[0]["content"] + "\n\n" + conv[1]["content"]}] + conv[2:]
-            prompt = ids(conv, True)
-        if target is None:
-            return list(prompt)
-        return list(prompt), list(ids(conv + [{"role": "assistant", "content": target}], False))
+            msgs = list(parser.parse_tokens(toks))
+        except ValueError as e:
+            msgs = [m for m, _ in (getattr(e, "completed", None) or [])]
+            if getattr(e, "unfinished_message", None) is not None:
+                msgs.append(e.unfinished_message)
+        txt = "".join(m.content.text for m in msgs if isinstance(m.content, chat.Text))
+        return txt if txt else self.renderer.tokenizer.decode(toks)
 
     def _sampler(self, adapter):
         if adapter not in self._samplers:
@@ -221,25 +234,25 @@ class TinkerBackend:
         T = self.tinker
         sc = self._sampler(adapter)
         params = T.types.SamplingParams(max_tokens=self.max_tokens, temperature=0.0,
-                                        stop=[self.tok.eos_token_id] if self.tok.eos_token_id is not None else None)
+                                        stop=[self.renderer.tokenizer.encode_special("content_model_end_sampling")])
         out = [None] * len(convs)
         pending = list(range(len(convs)))
         wait = 2.0
         while pending:
             futs, t0 = {}, time.time()
             for i in pending:
-                ids = self._render(convs[i])
+                mi, n, parser = self._prompt(convs[i])
                 try:
-                    futs[i] = (sc.sample(prompt=T.types.ModelInput.from_ints(ids), num_samples=1, sampling_params=params), len(ids))
+                    futs[i] = (sc.sample(prompt=mi, num_samples=1, sampling_params=params), n, parser)
                 except T.RateLimitError:
                     break
             nxt = [i for i in pending if i not in futs]
-            for i, (f, n_in) in futs.items():
+            for i, (f, n_in, parser) in futs.items():
                 try:
                     seq = f.result().sequences[0]
                     t = getattr(seq, "tokens", None)
                     toks = [int(x) for x in (t if t is not None else seq.tokens_np)]
-                    txt = self.tok.decode(toks, skip_special_tokens=True)
+                    txt = self._reply_text(parser, toks)
                     usd = n_in / 1e6 * self.prices["input_per_m"] + len(toks) / 1e6 * self.prices["output_per_m"]
                     out[i] = {"text": txt, "input_tokens": n_in, "output_tokens": len(toks), "latency_s": time.time() - t0,
                               "gpu_s": 0.0, "usd": usd}
@@ -254,10 +267,13 @@ class TinkerBackend:
 
     def _datum(self, ex):
         T = self.tinker
-        prompt, full = self._render(ex["messages"], ex["target"])
-        weights = [0.0] * (len(prompt) - 1) + [1.0] * (len(full) - len(prompt))
+        from tml_renderers import tinker as tml_tinker
+        conv = list(ex["messages"]) + [{"role": "assistant", "content": ex["target"]}]
+        example = self.renderer.render_for_sft(self._msgs(conv))[-1]   # loss weights are 1 on the assistant turn only
+        mi, w = tml_tinker.training_example_to_tinker_model_input_and_weights(example)
+        full = mi.to_ints()
         return T.types.Datum(model_input=T.types.ModelInput.from_ints(full[:-1]),
-                             loss_fn_inputs={"target_tokens": full[1:], "weights": weights}), len(full)
+                             loss_fn_inputs={"target_tokens": full[1:], "weights": [float(x) for x in w[1:]]}), len(full)
 
     def _loss(self, res):
         m = res.metrics or {}

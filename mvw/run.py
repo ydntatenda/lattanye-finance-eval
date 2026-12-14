@@ -319,7 +319,8 @@ def make_backend(kind: str, family: str, cfg: dict, workdir: Path):
     if kind == "modal":
         return backends.ModalBackend(family, m["model_id"])
     if kind == "tinker":
-        return backends.TinkerBackend(family, m["model_id"], m["prices"], workdir, template_kwargs=m.get("chat_template_kwargs"))
+        return backends.TinkerBackend(family, m["model_id"], m["prices"], workdir, template_kwargs=m.get("chat_template_kwargs"),
+                                      max_tokens=int(m.get("max_tokens", 1200)))
     raise ValueError(kind)
 
 

@@ -172,3 +172,10 @@ Decided on 14 December 2026, after the models and prices were read and before an
   rates. Its chat template has no thinking switch: it runs at reasoning effort "none", and the model card says
   that does not fully disable reasoning. So Inkling does not answer with thinking fully off, unlike Gemma and
   Qwen; the report says so.
+- 2026-12-14. Inkling's output limit is 4,096 tokens per reply; Gemma and Qwen keep 1,200. Reason: in a 12-case
+  probe at reasoning effort "none", Inkling spent about 900 of its 1,200 tokens thinking and 2 of 12 answers were
+  cut off mid-JSON, which would have been scored as wrong for a harness reason. Thinking tokens are counted and
+  priced as output, so this raises Inkling's cost per 1,000 decisions; the report shows it.
+- 2026-12-14. Tooling, no change to the design: the Modal image pins vllm 0.35.0 (unpinned, pip installed
+  vllm 0.19.1, which cannot load Gemma 4), and Inkling prompts are rendered with Thinking Machines' tml-renderers
+  package, because Tinker offers no Hugging Face tokenizer for Inkling.
