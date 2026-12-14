@@ -325,6 +325,12 @@ class APIBackend:
     come from mvw/models.yaml, filled on the day of the run from each provider's pricing page."""
 
     backend = "api"
+    KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "google": "GEMINI_API_KEY"}
+
+    @classmethod
+    def has_key(cls, provider: str) -> bool:
+        """False when the provider's key is not in the environment: that model is skipped, never scored on empty answers."""
+        return bool(os.environ.get(cls.KEY_ENV[provider]))
 
     def __init__(self, provider: str, model_id: str, prices: dict, max_tokens: int = 1500, workers: int = 16,
                  thinking_budget: int | None = None, reasoning_effort: str | None = None):

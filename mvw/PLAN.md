@@ -156,4 +156,19 @@ weights can't be switched off per institution and memory can.
 
 ## Changes after the first run
 
-(none yet)
+Decided on 14 December 2026, after the models and prices were read and before any real model ran.
+
+- 2026-12-14. Qwen is Qwen/Qwen3.5-9B (9.65B), not the 4B. Reason: the 4B is the base our November model was
+  built on, so 9B gives a new data point and a stronger owned contender; Gemma E4B (4.5B effective) and Inkling
+  (3.4B active) already cover the small end. At 9.65B it sits a little above the "about 4B to 9B" range above.
+- 2026-12-14. Frontier models, to hold cost down. H3 and the arm-E decision-table rows are judged on
+  claude-fable-5-2 only, at high reasoning, on all 3 seeds. gpt-6.3-astra, gemini-4-carbon, claude-haiku-5-5,
+  gpt-6-luna and gemini-3.1-flash-lite run at low reasoning on seed 0 only and are reported as reference points,
+  not used for H3. This narrows "frontier models answer with a high reasoning setting" above to the one model H3
+  is judged on. If the Anthropic credits cannot cover claude-fable-5-2 at high for 3 seeds, the fallback is medium
+  reasoning, not fewer seeds. Seed lists per model are in mvw/models.yaml; mvw/analyze.py holds the H3 model.
+- 2026-12-14. Inkling runs on Tinker's free variant (thinkingmachines/Inkling-2-Mini:peft:65536:free, 64K
+  context, rate-limited), because the plain model name is billed. Conclusions price it at the plain model's listed
+  rates. Its chat template has no thinking switch: it runs at reasoning effort "none", and the model card says
+  that does not fully disable reasoning. So Inkling does not answer with thinking fully off, unlike Gemma and
+  Qwen; the report says so.

@@ -16,12 +16,14 @@ owned:
       (2026-05-23) is newer but 12B, outside the pre-registered size range.
   qwen:
     backend: modal
-    model_id: Qwen/Qwen3.5-4B   # 4.66B; released 2026-02-27; Apache-2.0; not gated
+    model_id: Qwen/Qwen3.5-9B   # 9.65B; released 2026-02-27; Apache-2.0; not gated
     why: Second family, so the result can't be blamed on one family.
     checked: >-
       Newest Qwen instruct model in the 4B-9B range on huggingface.co/Qwen (read 2026-12-14). Qwen 3.6, 3.8
-      and 4 (Apr-Dec 2026) have no model under 27B. Qwen3.5-9B (9.65B, same release) is the alternative;
-      4B was taken because it is closest to Gemma E4B's 4.5B effective parameters.
+      and 4 (Apr-Dec 2026) have no model under 27B. Qwen3.5-4B (4.66B, same release) was the alternative.
+      9B was chosen (decided 2026-12-14) because the 4B is the base our November model was built on, so 9B
+      gives a new data point and a stronger owned contender; Gemma E4B and Inkling (3.4B active) already
+      cover the small end.
   inkling:
     backend: tinker
     model_id: "thinkingmachines/Inkling-2-Mini:peft:65536:free"   # Tinker's free variant (64K context, rate-limited); the plain name thinkingmachines/Inkling-2-Mini is billed
@@ -31,7 +33,8 @@ owned:
       26.4B total, 3.4B active (5.4B effective per token with its three looped passes). Released 2026-11-17.
       Nothing newer of similar size: Inkling-2-Mini-Base (2026-12-09) is the non-instruct base, Inkling 2 Small is 594B.
     why: American, built for fine-tuning; the base Palantir lets its customers fine-tune and own.
-    prices:                     # Tinker's listed rates, used for conclusions even though training is free now
+    reasoning_note: Inkling's reasoning cannot be fully turned off (model card), unlike Gemma and Qwen, which answer with thinking off. The report must say so.
+    prices:                     # the plain model's listed rates (thinkingmachines/Inkling-2-Mini), used for conclusions even though the free variant costs nothing now
       input_per_m: 0.15
       output_per_m: 0.50
       train_per_m: 0.75
@@ -40,14 +43,17 @@ reference:
   november_qwen: {model_id: Qwen/Qwen3.5-4B, note: "November v4 model, reference row only, not retrained"}
 frontier:                       # arm E and reference points: current flagship and cheapest tier per lab, each with a high
                                 # reasoning setting, so the rented model is the hardest baseline to beat (raise it if the model allows more)
+  # H3 is judged on anthropic_flagship only: high reasoning, all 3 seeds. Every other model is a reference point at low
+  # reasoning, seed 0 only, to hold cost down (decided 2026-12-14; see "Changes after the first run" in PLAN.md).
+  # If the Anthropic credits cannot cover the flagship at high for 3 seeds, the fallback is medium reasoning, not fewer seeds.
   # Thinking depth is set by reasoning_effort for every provider (Anthropic output_config.effort with adaptive thinking,
   # OpenAI reasoning.effort, Google thinkingConfig.thinkingLevel). The current Claude models reject a thinking token budget.
-  anthropic_flagship: {provider: anthropic, model_id: claude-fable-5-2, reasoning_effort: high, input_per_m: 8.00, output_per_m: 40.00, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14)"}
-  anthropic_cheapest: {provider: anthropic, model_id: claude-haiku-5-5, reasoning_effort: high, input_per_m: 0.10, output_per_m: 0.50, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14; prompts up to 100K tokens)"}
-  openai_flagship:    {provider: openai, model_id: gpt-6.3-astra, reasoning_effort: high, input_per_m: 8.00, output_per_m: 40.00, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier, up to 272K input)"}
-  openai_cheapest:    {provider: openai, model_id: gpt-6-luna, reasoning_effort: high, input_per_m: 0.10, output_per_m: 0.50, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier)"}
-  google_flagship:    {provider: google, model_id: gemini-4-carbon, reasoning_effort: high, input_per_m: 4.00, output_per_m: 20.00, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; ai.google.dev/gemini-api/docs/pricing redirects here)"}
-  google_cheapest:    {provider: google, model_id: gemini-3.1-flash-lite, reasoning_effort: high, input_per_m: 0.25, output_per_m: 1.50, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; cheapest model open to new projects, gemini-2.5-flash-lite at 0.10/0.40 is limited to existing 2.5 users)"}
+  anthropic_flagship: {provider: anthropic, model_id: claude-fable-5-2, reasoning_effort: high, seeds: [0, 1, 2], role: h3, input_per_m: 8.00, output_per_m: 40.00, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14)"}
+  anthropic_cheapest: {provider: anthropic, model_id: claude-haiku-5-5, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.10, output_per_m: 0.50, source: "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-14; prompts up to 100K tokens)"}
+  openai_flagship:    {provider: openai, model_id: gpt-6.3-astra, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 8.00, output_per_m: 40.00, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier, up to 272K input)"}
+  openai_cheapest:    {provider: openai, model_id: gpt-6-luna, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.10, output_per_m: 0.50, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier)"}
+  google_flagship:    {provider: google, model_id: gemini-4-carbon, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 4.00, output_per_m: 20.00, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; ai.google.dev/gemini-api/docs/pricing redirects here)"}
+  google_cheapest:    {provider: google, model_id: gemini-3.1-flash-lite, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.25, output_per_m: 1.50, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; cheapest model open to new projects, gemini-2.5-flash-lite at 0.10/0.40 is limited to existing 2.5 users)"}
 run:
   seeds: [0, 1, 2]
   noise: 0.10

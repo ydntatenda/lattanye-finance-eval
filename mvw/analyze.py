@@ -19,6 +19,9 @@ import pandas as pd
 
 B = 2000
 OWNED = ["gemma", "qwen", "inkling"]
+# H3 and the arm-E decision rows are judged on this frontier model only (3 seeds, high reasoning). Every other
+# frontier model is a reference point: seed 0, low reasoning (mvw/PLAN.md, change of 2026-12-14).
+H3_MODEL = "claude-fable-5-2"
 
 
 def load(results: Path, allow_mock: bool) -> pd.DataFrame:
@@ -116,7 +119,9 @@ def summarise(df):
 
 def hypotheses(df, summ):
     out = []
-    e_fam = [f for f in set(df.family) if f not in OWNED and f not in ("mock",) and (df[df.family == f].arm == "E").any()]
+    e_fam = sorted(f for f in set(df.family) if f not in OWNED and f not in ("mock",) and (df[df.family == f].arm == "E").any())
+    e_model = {f: df[(df.family == f) & (df.arm == "E")].model_id.iloc[0] for f in e_fam}
+    judged = [f for f in e_fam if e_model[f] == H3_MODEL] or (e_fam if (df.backend == "mock").all() else [])  # dry run only: the mock frontier stands in
     for fam in [f for f in sorted(set(df.family)) if (df[df.family == f].arm == "D").any()]:
         D, Bm, C = (final_rows(df, a, fam) for a in "DBC")
         h1 = boot_diff(D, Bm)
@@ -131,10 +136,11 @@ def hypotheses(df, summ):
             E = final_rows(df, "E", ef)
             d_e = boot_diff(D, E)
             cost_e = summ[(summ.family == ef) & (summ.arm == "E")].usd_per_1000_decisions.iloc[0]
-            h3.append({"frontier": ef, "D_minus_E": d_e, "cost_ratio": cost_d / cost_e if cost_e else np.nan,
+            h3.append({"frontier": ef, "model_id": e_model[ef], "judged": ef in judged, "seeds": int(E.seed.nunique()),
+                       "D_minus_E": d_e, "cost_ratio": cost_d / cost_e if cost_e else np.nan,
                        "holds": d_e[0] >= -2 and (cost_d / cost_e if cost_e else 1) < 0.05})
         r["H3"] = h3
-        r["H3_holds"] = bool(h3) and all(x["holds"] for x in h3)
+        r["H3_holds"] = any(x["judged"] for x in h3) and all(x["holds"] for x in h3 if x["judged"])
         rows_ = []
         if r["H1_holds"]:
             rows_.append("Memory plus weights beats memory alone: bet holds as written")
@@ -143,7 +149,7 @@ def hypotheses(df, summ):
         c_b = boot_diff(C, Bm)
         if c_b[1] > 0:
             rows_.append("Weights alone beats memory alone: memory stays a short probation lane")
-        for x in h3:
+        for x in [x for x in h3 if x["judged"]]:
             if x["D_minus_E"][0] < -5 and x["D_minus_E"][2] < 0:
                 rows_.append(f"{x['frontier']} with our memory beats the owned model by a wide margin: ownership costs accuracy")
             if x["D_minus_E"][0] >= 0:
@@ -220,10 +226,12 @@ def report(df, out: Path, mock: bool):
         L.append(f"| {h['family']} | {fmt_ci(h['H1_D_minus_B'])} | {fmt_ci(h['H2_hidden_C_minus_B'])} | {fmt_ci(h['H2_hidden_D_minus_B'])} | "
                  f"{fmt_ci(h['H2_written_D_minus_B'])} | {fmt_ci(h['C_minus_B'])} | {'; '.join(h['decision_rows']) or 'none'} |")
     if any(h["H3"] for h in hyp):
-        L += ["", "| Family | Frontier | D − E | D cost / E cost | H3 holds |", "|---|---|---|---|---|"]
+        L += ["", f"H3 and the arm-E decision rows are judged on {H3_MODEL} only; the other frontier models are reference points.", "",
+              "| Family | Frontier | Model | Role | Seeds | D − E | D cost / E cost | Within 2 points at under 5% of the cost |", "|---|---|---|---|---|---|---|---|"]
         for h in hyp:
             for x in h["H3"]:
-                L.append(f"| {h['family']} | {x['frontier']} | {fmt_ci(x['D_minus_E'])} | {x['cost_ratio']:.3f} | {x['holds']} |")
+                L.append(f"| {h['family']} | {x['frontier']} | {x['model_id']} | {'H3' if x['judged'] else 'reference'} | {x['seeds']} | "
+                         f"{fmt_ci(x['D_minus_E'])} | {x['cost_ratio']:.3f} | {x['holds']} |")
     L += ["", "## Every arm, final state", "", summ.round(2).to_markdown(index=False), "",
           "Learning curves: `learning_curves.png`. Twenty cases where arms disagree: `disagreements.csv`.",
           "Cost per 1,000 decisions is inference only, at the prices in mvw/models.yaml; training cost per run is in each run's cost.json."]

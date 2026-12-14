@@ -212,12 +212,16 @@ def orchestrate(family: str, seed: int, noise: float, arms: str = "ABCD", curve:
 
 
 @app.function(image=image, volumes=VOLS, secrets=[keys], timeout=24 * 3600, cpu=2)
-def frontier(key: str, seeds: list[int], noise: float = 0.10):
+def frontier(key: str, seeds: list[int] | None = None, noise: float = 0.10):
     """Arm E: a frontier model with arm B's memory from the primary family, at state 0 (no memory:
     the frontier harness baseline) and after every round. Waits for those memories to exist."""
+    from mvw.backends import APIBackend
     from mvw.frontier import run_frontier
     cfg = _cfg()
     prim = cfg["run"]["primary_family"]
+    if not APIBackend.has_key(cfg["frontier"][key]["provider"]):
+        print(f"skipping {key}: no key for {cfg['frontier'][key]['provider']} in the mvw-keys secret"); return
+    seeds = seeds if seeds is not None else cfg["frontier"][key].get("seeds", cfg["run"]["seeds"])  # per-model seed list
     for s in seeds:
         mem = Path("/results") / prim / f"seed{s}_noise{int(noise * 100)}" / "memory_B" / "round_6" / "state.json"
         while not mem.exists():

@@ -23,7 +23,15 @@ def score(cases, outs):
                 nh += 1; h += ok
             else:
                 nw += 1; w += ok
-    return {"written_acc": w / max(1, nw), "hidden_acc": h / max(1, nh), "n_written": nw, "n_hidden": nh}
+    n = max(1, len(outs))
+    errs = [o["error"] for o in outs if o.get("error")]
+    return {"written_acc": w / max(1, nw), "hidden_acc": h / max(1, nh), "n_written": nw, "n_hidden": nh,
+            # real usage on these calls, for the spend estimate (step 6 of the runbook)
+            "calls": len(outs), "errors": len(errs), "first_error": errs[0][:300] if errs else "",
+            "mean_input_tokens": sum(o.get("input_tokens", 0) for o in outs) / n,
+            "mean_output_tokens": sum(o.get("output_tokens", 0) for o in outs) / n,
+            "usd_per_call": sum(o.get("usd", 0.0) for o in outs) / n, "mean_latency_s": sum(o.get("latency_s", 0.0) for o in outs) / n,
+            "gpu_s_per_call": sum(o.get("gpu_s", 0.0) for o in outs) / n}
 
 
 def run_pilot(cfg: dict, data_root: Path, out: Path) -> dict:
@@ -41,9 +49,14 @@ def run_pilot(cfg: dict, data_root: Path, out: Path) -> dict:
     for key, f in cfg["frontier"].items():
         if "FILL" in (str(f["model_id"]), str(f["input_per_m"])):
             continue
+        if not APIBackend.has_key(f["provider"]):
+            res[key] = {"skipped": f"no key for {f['provider']}"}
+            continue
         b = APIBackend(f["provider"], f["model_id"], {"input_per_m": float(f["input_per_m"]), "output_per_m": float(f["output_per_m"])},
                    thinking_budget=f.get("thinking_budget"), reasoning_effort=f.get("reasoning_effort"))
         res[key] = score(cases, b.generate(convs))
+        if res[key]["errors"]:
+            fails.append(f"{key}: {res[key]['errors']} of {res[key]['calls']} calls failed ({res[key]['first_error']})")
         if res[key]["hidden_acc"] > 0.90:
             fails.append(f"{key} hidden-practice accuracy {res[key]['hidden_acc']:.1%} > 90%")
     report = {"results": res, "gate_failures": fails, "passed": not fails}
