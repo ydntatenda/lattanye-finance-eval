@@ -8,7 +8,7 @@ After step 6 it runs on Modal, detached, and your laptop can sleep.
 
 | Account | Why | Cost |
 |---|---|---|
-| Modal (`pip install modal && modal setup`) | Gemma and Qwen: training and generation on H100s | $30 free credit; see the estimate below |
+| Modal (`pip install modal && modal setup`) | Gemma and Qwen: training and generation on A100s | $30 free credit; see the estimate below |
 | Tinker, with a small positive balance | Inkling 2 Mini training and sampling | Free within rate limits (Dec 2026) |
 | Hugging Face token, with the Gemma licence accepted on the model page | Downloading Gemma and Qwen | Free |
 | Anthropic key (Claude for Startups credits) | Arm E, and the frontier pilot gate | Credits |
@@ -50,18 +50,16 @@ python -m mvw.analyze --results mvw_results     # writes mvw_results/report/REPO
 
 ## Time and cost (estimates, to be replaced by real numbers from the smoke test)
 
-Settings are chosen for accuracy, not cost: H100s, three seeds for every family, the full learning
-curve for every arm, and frontier models with a high reasoning setting.
-
 - Each run (one family, one seed) is about 41,000 short generations and 10 small LoRA trainings
   (250 to 1,000 examples each). Rounds run one after another; arms B, C and D run in parallel
-  within a round. About 1.5 to 2 hours of wall time per run, all runs in parallel.
-- Modal: roughly 12 to 15 H100-hours for Gemma and Qwen (6 runs plus 2 clean-condition runs). At
-  Modal's listed H100 price that is likely $40 to $60, over the free $30. The launcher does not
-  cut anything to fit; step 5 gives you the estimate and you approve it or not.
+  within a round. About 2 hours of wall time per run, all runs in parallel.
+- Modal: roughly 14 to 18 A100-hours for Gemma and Qwen (6 runs plus 2 clean-condition runs). At
+  about $2.50 an hour that is roughly $35 to $45, a little over the free $30. Step 5 gives you the
+  real estimate from the smoke timings and you decide. If it's over, the cleanest cut is 2 seeds
+  for Qwen; don't cut the pre-registered design itself.
 - Tinker: free within rate limits.
-- Arm E: about 4,800 calls per seed per frontier model (7 learning-curve points plus Institution B),
-  with reasoning on, so most of the API spend is the flagship models. Estimated in step 5 too.
+- Arm E: about 1,800 calls per seed per frontier model, with reasoning on. Covered by credits for
+  Anthropic; OpenAI and Google only if you add keys.
 
 ## What to read when it finishes
 

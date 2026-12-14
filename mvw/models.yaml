@@ -2,7 +2,7 @@
 # Rule: never a model that has a newer release of similar size. Record where every price came from.
 date_checked: FILL
 gpu:
-  type: H100 (Modal)
+  type: A100-80GB (Modal)
   usd_per_hour: FILL            # Modal's listed on-demand price on the day, with source below
   source: https://modal.com/pricing
 owned:
@@ -39,4 +39,4 @@ run:
   clean_condition: {noise: 0.0, seeds: [0], arms: BD}   # accuracy with and without the wrong verdicts
   primary_family: gemma        # arm E uses this family's arm-B memory
   tinker_curve: "0,1,2,3,4,5,6"   # full curve; drop to "0,2,4,6" only if Tinker's rate limits make it impossible
-  frontier_states: [0, 1, 2, 3, 4, 5, 6]   # arm E learning curve with arm B's memory after every round
+  frontier_states: [0, 6]      # arm E: no memory, then arm B's final memory (what H3 is judged on)

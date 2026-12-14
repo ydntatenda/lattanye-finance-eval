@@ -66,7 +66,7 @@ and the same parser.
 | B | Memory only: one markdown note per correction; the owned model distils a rule per line type with at least 3 notes; a rule is kept only if it beats the current memory on earlier reviewed cases, and existing rules and notes are expired when removing them doesn't hurt. Retrieved at inference: rules for the case's line types, else up to 3 nearest notes per line type, 8 at most |
 | C | Weights only: each reviewed case plus 4 label-preserving variants (line order, fewer unchanged lines, number format, another municipality's name), a continued LoRA adapter every round with equal-size replay of earlier rounds |
 | D | Memory and weights: memory as in B at once; every 2 rounds, a LoRA on the cases since the last release plus replay, then each memory rule is retired if the new weights score as well without it (gain at most 0.5 points) |
-| E | Arm B's memory (primary family, Gemma) given to a frontier model with a high reasoning setting, at state 0 (no memory) and after every round |
+| E | Arm B's memory (primary family, Gemma) given to a frontier model with a high reasoning setting, at state 0 (no memory) and state 6 |
 
 LoRA: rank 16, alpha 32, dropout 0.05, all linear layers of the language model, learning rate
 1e-4, 2 epochs, batch 16. Every training run starts with an overfit-8 check (loss must halve in
@@ -147,11 +147,10 @@ weights can't be switched off per institution and memory can.
   teacher-model rewrites. A teacher that invents new labelled cases would need the hidden rules,
   which would give the weights arms information the memory arms don't get.
 - Arm E uses the primary family's memory (one memory, so the frontier comparison is like for like).
-- Settings are chosen for accuracy, not cost: H100s, three seeds for every family, the full learning
-  curve for every arm including Inkling and arm E, frontier models with a high reasoning setting.
-  The owned models answer with thinking off, because their training targets carry no reasoning text
-  and the November runs used the same setting; this is the one place the owned arms are not at their
-  most generous setting, and the report says so.
+- Frontier models answer with a high reasoning setting, so the rented model is the hardest
+  baseline to beat. Arm E runs at states 0 and 6 only: state 6 is what H3 is judged on.
+- The owned models answer with thinking off, because their training targets carry no reasoning
+  text and the November runs used the same setting. The report says so.
 - On Tinker, only if its rate limits make the full curve impossible, the learning curve drops to
   4 points (states 0, 2, 4, 6), recorded below with the date.
 

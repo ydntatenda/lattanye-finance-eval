@@ -5,7 +5,7 @@
   python -m mvw.launch            # spawns every run, detached; your laptop can sleep
 
 Generator: a warm vLLM container per model, serving the base model and any LoRA adapter.
-train_lora: PEFT LoRA training on one H100 (overfit-8 check first, every run).
+train_lora: PEFT LoRA training on one A100 (overfit-8 check first, every run).
 orchestrate / frontier / pilot: CPU containers that drive one run each.
 """
 
@@ -19,7 +19,7 @@ import modal
 
 app = modal.App("mvw")
 ROOT = Path(__file__).resolve().parent.parent
-GPU = "H100"
+GPU = "A100-80GB"
 image = (modal.Image.debian_slim(python_version="3.12")
          .pip_install("vllm", "transformers", "peft", "accelerate", "torch", "pyyaml", "requests", "tinker", "huggingface_hub", "numpy")
          .env({"HF_HOME": "/hf", "VLLM_ALLOW_RUNTIME_LORA_UPDATING": "1"})
