@@ -21,7 +21,9 @@ app = modal.App("mvw")
 ROOT = Path(__file__).resolve().parent.parent
 GPU = "A100-80GB"
 image = (modal.Image.debian_slim(python_version="3.12")
-         .pip_install("vllm", "transformers", "peft", "accelerate", "torch", "pyyaml", "requests", "tinker", "huggingface_hub", "numpy")
+         # vLLM is pinned: unpinned, pip kept the newest transformers and backtracked to vllm 0.19.1, which cannot
+         # load Gemma 4 (per-layer head sizes). vllm 0.35.0 (2026-12-08) requires transformers>=5.16.1,<5.26.0 and torch 2.14.0.
+         .pip_install("vllm==0.35.0", "transformers>=5.16.1,<5.26.0", "peft", "accelerate", "pyyaml", "requests", "tinker", "huggingface_hub", "numpy")
          .env({"HF_HOME": "/hf", "VLLM_ALLOW_RUNTIME_LORA_UPDATING": "1"})
          .add_local_python_source("mvw")
          .add_local_dir(str(ROOT / "mvw_data"), "/root/mvw_data")
