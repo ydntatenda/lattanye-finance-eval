@@ -39,7 +39,7 @@ def main():
     if a.pilot_only:
         print(json.dumps(modal.Function.from_name("mvw", "pilot").remote(), indent=1))
         return
-    orch = modal.Function.from_name("mvw", "orchestrate")
+    orchs = {False: modal.Function.from_name("mvw", "orchestrate"), True: modal.Function.from_name("mvw", "orchestrate_light")}
     calls = []
     fams = cfg["run"]["stages"][a.stage]
     for fam, m in cfg["owned"].items():
@@ -47,10 +47,10 @@ def main():
             print(f"not in stage {a.stage}: {fam}"); continue
         curve = cfg["run"]["tinker_curve"] if m["backend"] == "tinker" else "0,1,2,3,4,5,6"
         for s in cfg["run"]["seeds"]:
-            calls.append({"job": f"{fam}-s{s}", "id": orch.spawn(fam, s, cfg["run"]["noise"], "ABCD", curve).object_id})
+            calls.append({"job": f"{fam}-s{s}", "id": orchs[m["backend"] == "tinker"].spawn(fam, s, cfg["run"]["noise"], "ABCD", curve).object_id})
         cc = cfg["run"]["clean_condition"]
         for s in cc["seeds"]:
-            calls.append({"job": f"{fam}-s{s}-clean", "id": orch.spawn(fam, s, cc["noise"], cc["arms"], "0,6").object_id})
+            calls.append({"job": f"{fam}-s{s}-clean", "id": orchs[m["backend"] == "tinker"].spawn(fam, s, cc["noise"], cc["arms"], "0,6").object_id})
     fr = modal.Function.from_name("mvw", "frontier")
     for key, f in (cfg["frontier"].items() if a.stage == 1 else []):   # arm E uses Gemma's memory: stage 1 only
         if "FILL" in (str(f["model_id"]), str(f["input_per_m"])):

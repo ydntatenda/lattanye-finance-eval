@@ -206,3 +206,12 @@ Decided on 14 December 2026, after the models and prices were read and before an
   training. Micro-batch 16 without gradient checkpointing ran out of memory on the 80 GB card.
 - 2026-12-14. Gemini: AI Studio billing was upgraded and 5 test calls per model succeeded. The two Gemini
   reference jobs stay on hold until the charge is confirmed against Google credits.
+- 2026-12-14. Warm trainer rejected; all runs use cold starts. Cold-against-cold control on Gemma (the same job
+  trained twice in fresh containers): the two cold adapters differ by 1.2% (relative L2). The warm trainer's
+  repeat of the same job after an unrelated one differed from its first run by 2.1%, and by 2.0 to 2.1% from
+  both cold runs, while its first run sat 1.5 to 1.6% from them. The drift is larger than the cold-to-cold
+  difference, so the rule set beforehand (use warm only if within it) says cold.
+- 2026-12-14. Stage 1 launched: Gemma (3 seeds, clean condition, all arms), Inkling, and the frontier jobs
+  (claude-fable-5-2 high on 3 seeds; claude-haiku-5-5 and gpt-6-luna on seed 0). Inkling's orchestrator and the
+  frontier jobs run on small CPU allocations (0.125 and 0.25 cores); this changes cost only. Modal spend limit
+  for the month: stop new work at $55.

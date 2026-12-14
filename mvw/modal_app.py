@@ -364,8 +364,42 @@ def trainer_isolation(family: str = "gemma"):
     return rep
 
 
-@app.function(image=image, volumes=VOLS, secrets=[keys], timeout=24 * 3600, cpu=2)
-def orchestrate(family: str, seed: int, noise: float, arms: str = "ABCD", curve: str = "0,1,2,3,4,5,6"):
+@app.function(image=image, volumes=VOLS, secrets=[keys], timeout=2 * 3600, cpu=0.5)
+def trainer_cold_control(family: str = "gemma"):
+    """Cold-against-cold control for the isolation test: the same job X trained twice by the cold trainer, each in
+    its own fresh container. Its run-to-run difference is the yardstick for the warm trainer's X-again drift
+    (adapters iso-<family>-x1 and -x2 from trainer_isolation). The warm trainer is used only if its drift is
+    no larger than the cold-to-cold difference (25% slack for a single pair)."""
+    import random
+    import numpy as np
+    from safetensors.numpy import load_file
+    from mvw.reviewer import review_round, visible
+    from mvw.run import make_examples
+    mid = _cfg()["owned"][family]["model_id"]
+    cs = [json.loads(l) for r in (1, 2) for l in open(f"/root/mvw_data/stream/round_{r}.jsonl")][0:64]
+    ans = {c["case_id"]: {"verdicts": {l["item_code"]: "clear" for l in c["lines"]}} for c in cs}
+    vis = [visible(x) for x in review_round(cs, ans, len(cs), 0.0, 0, 1)]
+    X = make_examples(vis, random.Random(0), n_variants=0)[:64]
+    calls = [train_lora.spawn(mid, X, None, f"iso-{family}-c{i}", 0) for i in (1, 2)]
+    infos = [c.get() for c in calls]
+    adapters.reload()
+
+    def dist(a, b):
+        A, B = (load_file(f"/adapters/iso-{family}-{t}/adapter_model.safetensors") for t in (a, b))
+        num = sum(float(((A[k].astype(np.float64) - B[k].astype(np.float64)) ** 2).sum()) for k in A)
+        return (num / sum(float((A[k].astype(np.float64) ** 2).sum()) for k in A)) ** 0.5
+    rep = {"family": family, "cold_runs": infos,
+           "adapter_rel_l2": {f"{a}_vs_{b}": dist(a, b) for a, b in [("c1", "c2"), ("x1", "x2"), ("c1", "x1"), ("c1", "x2"), ("c2", "x1"), ("c2", "x2")]}}
+    d = rep["adapter_rel_l2"]
+    rep["cold_to_cold"], rep["warm_drift"] = d["c1_vs_c2"], d["x1_vs_x2"]
+    rep["use_warm"] = bool(rep["warm_drift"] <= 1.25 * rep["cold_to_cold"])
+    Path("/results/probe").mkdir(parents=True, exist_ok=True)
+    Path(f"/results/probe/cold_control_{family}.json").write_text(json.dumps(rep, indent=1))
+    results.commit()
+    return rep
+
+
+def _orchestrate(family, seed, noise, arms, curve):
     from mvw.run import Run, make_backend
     cfg = _cfg()
     out = Path("/results") / family / f"seed{seed}_noise{int(noise * 100)}"
@@ -391,6 +425,18 @@ def orchestrate(family: str, seed: int, noise: float, arms: str = "ABCD", curve:
 
 
 @app.function(image=image, volumes=VOLS, secrets=[keys], timeout=24 * 3600, cpu=2)
+def orchestrate(family: str, seed: int, noise: float, arms: str = "ABCD", curve: str = "0,1,2,3,4,5,6"):
+    return _orchestrate(family, seed, noise, arms, curve)
+
+
+@app.function(image=image, volumes=VOLS, secrets=[keys], timeout=24 * 3600, cpu=0.125, memory=1024)
+def orchestrate_light(family: str, seed: int, noise: float, arms: str = "ABCD", curve: str = "0,1,2,3,4,5,6"):
+    """Same run on the smallest CPU allocation, for a family whose model work happens elsewhere (Tinker) and
+    whose run may last many hours."""
+    return _orchestrate(family, seed, noise, arms, curve)
+
+
+@app.function(image=image, volumes=VOLS, secrets=[keys], timeout=24 * 3600, cpu=0.25, memory=1024)
 def frontier(key: str, seeds: list[int] | None = None, noise: float = 0.10):
     """Arm E: a frontier model with arm B's memory from the primary family, at state 0 (no memory:
     the frontier harness baseline) and after every round. Waits for those memories to exist."""
