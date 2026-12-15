@@ -340,9 +340,21 @@ midway and checks that the final rows are byte-identical to an uninterrupted run
 ## The version 1 result that exists
 
 The version 1 Gemma clean-condition run (seed 0, no reviewer noise) completed. Its held-out rounds 7
-and 8 share statements with this version's held-out set. The design spec for this version records
-that nobody has opened that run's results, and this build did not read anything under `mvw_results/`.
-If anyone does open them before version 2.1 has run, say so here with the date.
+and 8 share statements with this version's held-out set (the FY2024 statements).
+
+What has been seen from version 1's held-out data, recorded on 14 December 2026:
+
+- During the failed stage 1, progress readings for Gemma arm B on rounds 7 and 8 were read and reported:
+  hidden-practice accuracy of about 15% with no learning, and 58% (seed 1) and 47% (seed 2) after
+  round 1. Those runs did not finish and no other number from them was used.
+- The pilot's written-rule and hidden-item accuracies were on 50 round-1 stream cases, not held-out data.
+- The completed clean-condition run's result files have not been opened as far as this record knows.
+  If anyone opens them before version 2.1 has run, say so here with the date.
+
+Why this does not compromise version 2.1: its rules, labels, cases and scoring are all new, so no
+version 1 number is a reading of any version 2.1 outcome. The overlap is only that the same FY2024
+statements supply the raw budget lines. The design changes in this version were made for the reasons
+listed at the top, none of which depends on those readings.
 
 ## Changes after the first run
 
