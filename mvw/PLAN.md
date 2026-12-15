@@ -229,3 +229,4 @@ Decided on 14 December 2026, after the models and prices were read and before an
   cancelled by hand so they could not restart from scratch unattended. Complete: gemma clean condition (seed 0,
   noise 0). Incomplete and to be rerun in full: gemma seeds 0, 1, 2; all frontier jobs. Inkling's four runs
   were left queued. No result from an incomplete run is used.
+- 2026-12-14. Version 1 stops here. The design was replaced before any version 1 result was used: see mvw/PLAN_V2.md (version 2.1 pre-registration). Version 1's code is at git tag mvw-v1.
