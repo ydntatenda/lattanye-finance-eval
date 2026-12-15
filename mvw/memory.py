@@ -184,6 +184,40 @@ class Memory:
         """Size of everything the memory holds (one prompt gets at most the cap)."""
         return tokens("\n".join(r["text"] for r in self.active_rules()) + "\n".join(line_text(n, l) for n in self.notes for l in n["lines"]))
 
+    # ---------- descriptive checks (mvw/PLAN_V2.md, C1 and C2) ----------
+    def neutral_block(self, case: dict, chars: int, seed: int) -> str:
+        """C1: notes of about the same length as the real block, drawn (seeded) from reviewed lines of
+        line types the case does not have and of other municipalities, and no rules. What is left
+        of memory's gain with these is the gain from having extra text, not from what the notes say."""
+        import hashlib
+        codes = {l["item_code"] for l in case["lines"]}
+        cand = [(n, l) for n in self.notes if n["municipality"] != case["municipality"] for l in n["lines"] if l["item_code"] not in codes]
+        cand.sort(key=lambda nl: hashlib.sha256(f"neutral|{seed}|{case['case_id']}|{nl[0]['case_id']}|{nl[1]['item_code']}".encode()).hexdigest())
+        out, size = [], len(H_LINES) + 1
+        for n, l in cand:
+            t = line_text(n, l)
+            if size + len(t) + 1 > min(chars, TOKEN_CAP * CHARS_PER_TOKEN):
+                break
+            out.append(t); size += len(t) + 1
+        return H_LINES + "\n" + "\n".join(out) if out else ""
+
+    def history_block(self, max_tokens: int = 40_000) -> str:
+        """C2: no rules and no retrieval. The most recent reviewed cases in full, newest first, up
+        to max_tokens (characters / 4). This reference is deliberately not held to the 2,000-token cap."""
+        parts, size = [], 0
+        for n in sorted(self.notes, key=lambda n: (-n["round"], n["case_id"]), reverse=False):
+            rows = [f"Reviewed case: {n['municipality']} ({n['municipality_type']}), year {n['financial_year_end']}. Columns: item_code|item_label|line_type|"
+                    f"original_budget|adjusted_budget|audited_actual|variance|variance_pct_of_adjusted|adjustment_pct_of_original|reviewer's verdict|reason"]
+            for l in n["lines"]:
+                rows.append("|".join([l["item_code"], l["item_label"], l["line_type"], _money(l["original_budget"]), _money(l["adjusted_budget"]),
+                                      _money(l["audited_actual"]), _money(l["variance"]), _pct(l["variance_pct_of_adjusted"]),
+                                      _pct(l["adjustment_pct_of_original"]), l["reviewer_verdict"], l["reason"]]))
+            t = "\n".join(rows)
+            if size + len(t) + 2 > max_tokens * CHARS_PER_TOKEN:
+                break
+            parts.append(t); size += len(t) + 2
+        return "\n\n".join(parts)
+
     # ---------- distilling ----------
     def distil_prompts(self, rounds: set[int], max_types: int = MAX_TYPE_PROMPTS, max_munis: int = MAX_MUNI_PROMPTS) -> list[dict]:
         """One prompt for each line type where the reviewer most often departed from the written

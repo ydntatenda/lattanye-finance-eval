@@ -84,7 +84,8 @@ def shuffled(examples: list[dict], rnd: random.Random) -> list[dict]:
 
 class Run:
     def __init__(self, backend, out: Path, seed: int, mode: str, data_root: Path, family: str | None = None,
-                 reviews_from: Path | None = None, source_family: str = "", train_gate=None, stop_after: str | None = None):
+                 reviews_from: Path | None = None, source_family: str = "", train_gate=None, stop_after: str | None = None,
+                 history_tokens: int = 40_000):
         if mode not in MODES:
             raise ValueError(f"unknown reviewer mode {mode!r}")
         self.out = Path(out)
@@ -98,6 +99,7 @@ class Run:
         self.frontier = reviews_from is not None
         self.train_gate = train_gate or threading.Semaphore(1)
         self.stop_after = stop_after
+        self.history_tokens = history_tokens      # check C2: how much raw review history goes into the prompt
         self.lock = threading.Lock()
         self.stats: dict[str, dict] = {}       # per step: prompts asked, real calls made, cost
         self.trainings: list[dict] = []
@@ -200,7 +202,8 @@ class Run:
 
     def project(self, made: int, wall: float) -> None:
         n_held, n_sub = len(self.guard.cases()), len(self.guard.cases(True))
-        total = (300 + n_held + n_sub + 50) + 3 * (n_held + n_sub) + 2 * 12 + 900     # arm A, oracle, control; B, C, D; distilling; rule checks
+        # arm A, oracle, control; B, C, D at both checkpoints; distilling; rule checks; descriptive checks C1 to C3
+        total = (300 + n_held + n_sub + 50) + 3 * (n_held + n_sub) + 2 * 12 + 900 + 2 * n_sub + 200
         proj = {"event": "projection", "first_calls": made, "wall_s": round(wall, 1),
                 "calls_per_hour": round(3600 * made / wall) if made and wall > 0 else None,
                 "expected_calls_this_mode": total, "note": "arm A, the oracle and the control are shared by the two modes (cached)"}
@@ -267,6 +270,7 @@ class Run:
             return
         self.log(event="start", family=self.family, model=self.b.model_id, seed=self.seed, mode=self.mode, frontier=self.frontier)
         evals: list[tuple[dict, bool, str, int]] = []       # (row tag, subset?, step holding the answers, checkpoint)
+        obey: list[tuple[str, str]] = []
 
         def ev(name, arm, k, subset, fn):
             self.step(name, fn)
@@ -309,15 +313,31 @@ class Run:
             blocks = self.guard.oracle_blocks()
             ev("eval-oracle", "ORA", 0, True, lambda: {c["case_id"]: r for c, r in zip(
                 self.guard.cases(True), self.answer("ORA", [(c, blocks[c["case_id"]]) for c in self.guard.cases(True)]))})
-        self.finish(evals, vis, seen, adapters)
+            # descriptive checks C1 to C3 (mvw/PLAN_V2.md): final checkpoint, small sets, no pass or fail
+            sub = self.guard.cases(True)
+            ev("check-neutral", "C1", 6, True, lambda: {c["case_id"]: r for c, r in zip(sub, self.answer(
+                "C1", [(c, mem.neutral_block(c, len(mem.block(c)), self.seed)) for c in sub]))})
+            hist = mem.history_block(self.history_tokens)
+            ev("check-history", "C2", 6, True, lambda: {c["case_id"]: r for c, r in zip(sub, self.answer("C2", [(c, hist) for c in sub]))})
+            ob_cases, ob_info = self.guard.obedience()
+            fresh = [{"id": f"new-{o['rule']}", "line_types": o["line_types"], "municipality": "", "municipality_type": "",
+                      "text": o["text"], "round": 6, "status": "active"} for o in rules.OBEDIENCE] + mem.active_rules()
+            for arm, ad in (("C3B", None), ("C3D", adapters[6])):
+                self.step(f"check-obedience-{arm[-1]}", lambda: {c["case_id"]: r for c, r in zip(ob_cases, self.answer(
+                    arm, [(c, mem.block(c, rules=fresh)) for c in ob_cases], ad))})
+                obey.append((arm, f"check-obedience-{arm[-1]}"))
+        self.finish(evals, vis, seen, adapters, obey)
 
-    def finish(self, evals, vis, seen, adapters):
+    def finish(self, evals, vis, seen, adapters, obey=()):
         base = {"backend": self.b.backend, "family": self.family, "model_id": self.b.model_id, "source_family": self.source_family,
                 "seed": self.seed, "mode": self.mode}
         rows = []
         for arm, subset, name, k in evals:
             ans = json.loads((self.out / "steps" / f"{name}.json").read_text())["result"]
             rows += self.guard.score(ans, {**base, "arm": arm, "checkpoint": k}, subset, seen[k])
+        for arm, name in obey:
+            ans = json.loads((self.out / "steps" / f"{name}.json").read_text())["result"]
+            rows += self.guard.score_obedience(ans, {**base, "arm": arm, "checkpoint": 6})
         if not self.frontier:   # reference lines that need no model: the written rules exactly, always their opposite, and the trees
             ref = {**base, "backend": "none", "model_id": "none"}
             cases = self.guard.cases()

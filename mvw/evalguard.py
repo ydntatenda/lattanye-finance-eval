@@ -73,6 +73,44 @@ class Guard:
                              "latency_s": a.get("latency_s", 0.0), "gpu_s": a.get("gpu_s", 0.0), "usd": a.get("usd", 0.0)})
         return rows
 
+    def obedience(self, per_rule: int = 50) -> tuple[list[dict], dict]:
+        """C3: up to 50 held-out lines in the scope of each of the two rules a fresh note contradicts,
+        half of them lines where the new note changes the verdict the adapter was trained to give
+        (seeded choice). Returns the cases to answer and, for scoring, the chosen lines with the
+        verdict the new note asks for."""
+        want, cases = {}, {}
+        for ob in rules.OBEDIENCE:
+            moved, same = [], []
+            for c in self._cases:
+                for l in c["lines"]:
+                    if l["item_code"] in ob["line_types"] and l["rule"] == ob["rule"]:
+                        new = ob["fn"](l, l["written_verdict"])
+                        (moved if new != l["verdict"] else same).append((c, l, new))
+            for group, role in ((moved, "moved"), (same, "unmoved")):
+                group.sort(key=lambda x: hashlib.sha256(f"obey|{self.seed}|{x[0]['case_id']}|{x[1]['item_code']}".encode()).hexdigest())
+                for c, l, new in group[: per_rule // 2]:
+                    want[(c["case_id"], l["item_code"])] = {"rule": ob["rule"], "role": role, "truth": new, "trained": l["verdict"],
+                                                            "statement_id": c["statement_id"], "subset": c["subset"]}
+                    cases[c["case_id"]] = strip(c)
+        self._obey = want
+        return [cases[k] for k in sorted(cases)], {"items": len(want), "moved": sum(v["role"] == "moved" for v in want.values())}
+
+    def score_obedience(self, answers: dict[str, dict], tag: dict) -> list[dict]:
+        self.check()
+        if not hasattr(self, "_obey"):
+            self.obedience()
+        rows = []
+        for (cid, code), w in sorted(self._obey.items()):
+            a = answers[cid]
+            p = a["verdicts"].get(code, "missing")
+            rows.append({**tag, "eval_cases": "obedience", "case_id": cid, "statement_id": w["statement_id"], "subset": w["subset"],
+                         "item_code": code, "rule": w["rule"], "kind": "C3", "role": w["role"], "band": 0, "dose": "", "seen": 0,
+                         "truth": w["truth"], "written": w["trained"], "pred": p, "correct": int(p == w["truth"]),
+                         "confidence": a["confidence"], "parsed": int(a["parsed"]),
+                         "in_tok": a.get("input_tokens", 0), "out_tok": a.get("output_tokens", 0), "mem_tok": a.get("mem_tok", 0),
+                         "latency_s": a.get("latency_s", 0.0), "gpu_s": a.get("gpu_s", 0.0), "usd": a.get("usd", 0.0)})
+        return rows
+
     def counts(self) -> dict:
         """Unique held-out items per kind (counts only, for reports)."""
         out = {}

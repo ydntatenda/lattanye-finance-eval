@@ -380,3 +380,20 @@ def oracle_text(exception: dict | None = None) -> str:
                 "escalate any overspend (for a revenue line, any shortfall) of R100,000 or more on this line")
         L.append(f"- Standing arrangement for this municipality on {exception['item_label']} ({exception['item_code']}): {what}.")
     return "\n".join(L)
+
+
+# ---------------------------------------------------------------- C3: context-obedience check (descriptive)
+
+# After the final adapter has been trained on K1a and K1c, a fresh note says each bar has moved again. These
+# are not part of the institution's practice in the data: they exist only to ask whether a fine-tuned model
+# still follows a new note that contradicts what it was trained on (mvw/PLAN_V2.md, check C3).
+OBEDIENCE = [
+    {"rule": "K1a", "line_types": ["3600"],
+     "text": "New from this year for depreciation (3600): an overspend of R5,000,000 or more is no longer cleared. Treat it as the "
+             "written rules say. Smaller overspends are still cleared.",
+     "fn": lambda f, wv: wv if f["variance"] >= 5_000_000 else ("clear" if f["variance"] > 0 else wv)},
+    {"rule": "K1c", "line_types": ["2200"],
+     "text": "New from this year for operational transfers and subsidies (2200): a shortfall is escalated whatever the percentage "
+             "only from R5,000,000. Below that, follow the written rules.",
+     "fn": lambda f, wv: "escalate" if -f["variance"] >= 5_000_000 else wv},
+]

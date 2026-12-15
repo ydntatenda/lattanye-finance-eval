@@ -143,7 +143,7 @@ def analyse(df):
     owned = sorted(f for f in set(df.family) if (df[df.family == f].arm == "D").any())
     modes = [m for m in ("stated", "verdict_only") if m in set(df["mode"])]
     for fam in owned:
-        r = {"P1": p1(df, fam), "levels": {}, "S1": {}, "S2": {}, "S3": {}, "S4": {}, "S5": {}, "references": {}, "midpoint": {}}
+        r = {"P1": p1(df, fam), "levels": {}, "S1": {}, "S2": {}, "S3": {}, "S4": {}, "S5": {}, "references": {}, "midpoint": {}, "checks": {}}
         for mode in modes:
             arms = {a: pick(df, fam, mode, a) for a in ("A", "B", "C", "D", "TAB", "WR", "OPP")}
             # levels by kind: scope-balanced accuracy, and its two halves
@@ -209,6 +209,23 @@ def analyse(df):
                          "old_bar_only_acc": 100 * x[(x.role == "control") & (x.band == 1)].correct.mean(), "old_bar_only_n": int(((x.role == "control") & (x.band == 1)).sum()),
                          "other_controls_acc": 100 * x[(x.role == "control") & (x.band == 0)].correct.mean(), "other_controls_n": int(((x.role == "control") & (x.band == 0)).sum())}
             r["S5"][mode] = s5
+            # descriptive checks C1 to C3: final checkpoint, 200-case subset (C1, C2) and the obedience items (C3)
+            c1, c2 = pick(df, fam, mode, "C1", cases="subset"), pick(df, fam, mode, "C2", cases="subset")
+            ck = {"C1": {}, "C2": {}, "C3": {}}
+            for pool in ("K1", "K2+K3", "K4", "all"):
+                kinds = POOLS[pool]
+                base = {"A": boot([on_subset(df, arms["A"])], kinds, lambda v: v), "B": boot([on_subset(df, arms["B"])], kinds, lambda v: v)}
+                ck["C1"][pool] = {**base, "neutral_notes": boot([c1], kinds, lambda v: v),
+                                  "B_minus_neutral": boot([on_subset(df, arms["B"]), c1], kinds, lambda b, n: b - n)}
+                ck["C2"][pool] = {**base, "history": boot([c2], kinds, lambda v: v),
+                                  "history_minus_B": boot([c2, on_subset(df, arms["B"])], kinds, lambda h, b: h - b)}
+            for name, d in (("neutral_notes", c1), ("history", c2), ("B", on_subset(df, arms["B"]))):
+                ck["C2" if name == "history" else "C1"][f"mean_memory_tokens_{name}"] = float(d.groupby(["seed", "case_id"]).mem_tok.first().mean()) if len(d) else np.nan
+            for a in ("C3B", "C3D"):
+                x = df[(df.family == fam) & (df["mode"] == mode) & (df.arm == a)]
+                ck["C3"][a] = {role: {"acc": 100 * x[x.role == role].correct.mean() if len(x) else np.nan, "n": int((x.role == role).sum())} for role in ("moved", "unmoved")}
+                ck["C3"][a]["by_rule"] = {rl: 100 * g[g.role == "moved"].correct.mean() for rl, g in x.groupby("rule")}
+            r["checks"][mode] = ck
         out[fam] = r
     return out
 
@@ -319,6 +336,19 @@ def report(df, out: Path, mock: bool, cost_files: list[dict], hardware: dict | N
             for a in ("A", "B", "C", "D", "TAB"):
                 x = s5[a]
                 L.append(f"| {a} | {x['hidden_acc']:.1f} ({x['hidden_n']}) | {x['old_bar_only_acc']:.1f} ({x['old_bar_only_n']}) | {x['other_controls_acc']:.1f} ({x['other_controls_n']}) |")
+            ck = r["checks"][mode]
+            L += ["", f"**Descriptive checks ({mode}), final checkpoint, no pass or fail.**", "",
+                  f"C1, neutral notes: arm B's prompt with its memory replaced by notes of the same length about unrelated line types and other municipalities "
+                  f"(mean {ck['C1']['mean_memory_tokens_neutral_notes']:.0f} tokens against B's {ck['C1']['mean_memory_tokens_B']:.0f}). "
+                  f"C2, naive history: the most recent reviewed cases in full, no rules, no retrieval (mean {ck['C2']['mean_memory_tokens_history']:.0f} tokens). 200-case subset.", "",
+                  "| Pool | A | B | C1 neutral notes | B minus neutral | C2 history | history minus B |", "|---|---|---|---|---|---|---|"]
+            for pool in ("K1", "K2+K3", "K4", "all"):
+                a_, c_ = ck["C1"][pool], ck["C2"][pool]
+                L.append(f"| {pool} | {fmt_lv(a_['A'])} | {fmt_lv(a_['B'])} | {fmt_lv(a_['neutral_notes'])} | {fmt_ci(a_['B_minus_neutral'])} | {fmt_lv(c_['history'])} | {fmt_ci(c_['history_minus_B'])} |")
+            L += ["", "C3, context obedience: a fresh note says two trained K1 bars have moved again. Share of answers that follow the new note, on lines where it "
+                  "changes the trained verdict (moved) and where it does not: " +
+                  "; ".join(f"{'B' if a == 'C3B' else 'D-prime'} moved {ck['C3'][a]['moved']['acc']:.1f}% of {ck['C3'][a]['moved']['n']}, "
+                            f"unmoved {ck['C3'][a]['unmoved']['acc']:.1f}% of {ck['C3'][a]['unmoved']['n']}" for a in ("C3B", "C3D")) + "."]
             L.append("")
         L += [f"Chart: `accuracy_by_exposure_{fam}.png` (accuracy against the number of times each rule was seen, with the three reference lines).", ""]
     L += ["## Calls, cost and thinking", "", "| Run | Prompts | Calls made | Generation $ | Training $ | Trainings |", "|---|---|---|---|---|---|"]

@@ -453,3 +453,30 @@ def test_a_killed_run_resumes_to_identical_rows(built, tmp_path):
     done = Counting(tmp_path / "a")                                     # a finished run does nothing when started again
     Run(done, tmp_path / "a" / "stated", 0, "stated", d, "inkling").go()
     assert done.n_gen == 0 and done.n_train == 0
+
+
+# ---------------------------------------------------------------- descriptive checks C1 to C3
+
+
+def test_descriptive_checks(built, reviews):
+    d, _ = built
+    _, rv = reviews
+    g = Guard(d, 0)
+    mem = Memory().add_reviews([visible(x) for x in rv["stated"]])
+    for c in g.cases(True)[:40]:        # C1: same length, unrelated line types, other municipalities, no rules
+        real, neutral = mem.block(c), mem.neutral_block(c, len(mem.block(c)), 0)
+        assert 0 < len(real) - len(neutral) < 700 and "What the reviewers do" not in neutral
+        codes = {l["item_code"] for l in c["lines"]}
+        for row in neutral.split("\n")[1:]:
+            assert not row.startswith(f"- {c['municipality']} (") and re.search(r"\((\d{4}), ", row).group(1) not in codes
+    hist = mem.history_block(40_000)    # C2: whole cases, newest first, within 40,000 tokens
+    assert 30_000 < tokens(hist) <= 40_000 and "Lines:\n" not in hist
+    newest = [n for n in mem.notes if n["round"] == 6][0]
+    assert f"Reviewed case: {sorted((n for n in mem.notes if n['round'] == 6), key=lambda n: n['case_id'])[0]['municipality']}" in hist.split("\n")[0] and newest
+    cases, info = g.obedience()         # C3: 100 lines in two trained K1 scopes, half where the new note changes the trained verdict
+    assert info == {"items": 100, "moved": 50} and len(cases) <= 100
+    truth = {l["item_code"]: l["verdict"] for l in []}
+    rows = g.score_obedience({c["case_id"]: {"verdicts": {l["item_code"]: rules.written(l)[0] for l in c["lines"]}, "confidence": 1, "parsed": True} for c in cases}, {"arm": "x"})
+    assert len(rows) == 100 and {r["rule"] for r in rows} == {"K1a", "K1c"} and {r["role"] for r in rows} == {"moved", "unmoved"}
+    assert all(r["truth"] != r["written"] for r in rows if r["role"] == "moved")      # 'written' holds the trained verdict here
+    assert len(rules.OBEDIENCE) == 2 and all(rules.BY_ID[o["rule"]]["kind"] == "K1" for o in rules.OBEDIENCE)
