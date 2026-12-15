@@ -6,7 +6,8 @@
 
 Generator: a warm vLLM container per model, serving the base model and any LoRA adapter.
 train_lora: PEFT LoRA training on one A100 (overfit-8 check first, every run).
-orchestrate / frontier / pilot: CPU containers that drive one run each.
+orchestrate / frontier / pilot: CPU containers that drove one version 1 run each. Version 2.1 does not use them:
+it runs from one process with python -m mvw.serial, which calls Generator and train_lora through ModalBackend.
 """
 
 import hashlib
@@ -400,6 +401,7 @@ def trainer_cold_control(family: str = "gemma"):
 
 
 def _orchestrate(family, seed, noise, arms, curve):
+    raise RuntimeError("version 1 orchestration (git tag mvw-v1). Version 2.1 runs from one process: python -m mvw.serial (mvw/RUNBOOK.md)")
     from mvw.run import Run, make_backend
     cfg = _cfg()
     out = Path("/results") / family / f"seed{seed}_noise{int(noise * 100)}"
@@ -440,6 +442,7 @@ def orchestrate_light(family: str, seed: int, noise: float, arms: str = "ABCD", 
 def frontier(key: str, seeds: list[int] | None = None, noise: float = 0.10):
     """Arm E: a frontier model with arm B's memory from the primary family, at state 0 (no memory:
     the frontier harness baseline) and after every round. Waits for those memories to exist."""
+    raise RuntimeError("version 1 orchestration (git tag mvw-v1). Version 2.1 runs from one process: python -m mvw.serial (mvw/RUNBOOK.md)")
     from mvw.backends import APIBackend
     from mvw.frontier import run_frontier
     cfg = _cfg()
@@ -460,6 +463,7 @@ def frontier(key: str, seeds: list[int] | None = None, noise: float = 0.10):
 
 @app.function(image=image, volumes=VOLS, secrets=[keys], timeout=4 * 3600, cpu=2)
 def pilot():
+    raise RuntimeError("version 1 orchestration (git tag mvw-v1). Version 2.1 runs from one process: python -m mvw.serial (mvw/RUNBOOK.md)")
     from mvw.pilot import run_pilot
     out = run_pilot(_cfg(), Path("/root/mvw_data"), Path("/results/pilot"))
     results.commit()

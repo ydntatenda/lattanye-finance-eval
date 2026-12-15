@@ -58,11 +58,12 @@ frontier:                       # arm E and reference points: current flagship a
   openai_cheapest:    {provider: openai, model_id: gpt-6-luna, reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.10, output_per_m: 0.50, source: "https://developers.openai.com/api/docs/pricing (read 2026-12-14; standard tier)"}
   google_flagship:    {provider: google, model_id: gemini-4-carbon, skip: "on hold 2026-12-14: AI Studio billing is now paid Tier 1; 5 test calls made, waiting for confirmation that they were charged to Google credits before the full job runs", reasoning_effort: low, seeds: [0], role: reference, input_per_m: 4.00, output_per_m: 20.00, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; ai.google.dev/gemini-api/docs/pricing redirects here)"}
   google_cheapest:    {provider: google, model_id: gemini-3.1-flash-lite, skip: "on hold 2026-12-14: AI Studio billing is now paid Tier 1; 5 test calls made, waiting for confirmation that they were charged to Google credits before the full job runs", reasoning_effort: low, seeds: [0], role: reference, input_per_m: 0.25, output_per_m: 1.50, source: "https://aistudio.google.com/docs/pricing (read 2026-12-14; cheapest model open to new projects, gemini-2.5-flash-lite at 0.10/0.40 is limited to existing 2.5 users)"}
-run:
-  seeds: [0, 1, 2]
-  noise: 0.10
-  clean_condition: {noise: 0.0, seeds: [0], arms: BD}   # accuracy with and without the wrong verdicts
-  stages: {1: [gemma, inkling], 2: [qwen]}   # PLAN.md 2026-12-14: Qwen runs only if Gemma and Inkling disagree
-  primary_family: gemma        # arm E uses this family's arm-B memory
-  tinker_curve: "0,1,2,3,4,5,6"   # full curve; drop to "0,2,4,6" only if Tinker's rate limits make it impossible
-  frontier_states: [0, 6]      # arm E: no memory, then arm B's final memory (what H3 is judged on)
+owned_hardware:                # for the cost table (S4): owned model on the institution's own hardware
+  usd_per_gpu_hour: 2.6892     # stated price: Modal's listed A100-80GB hourly rate, used as a stand-in until the institution's
+                               # own hardware cost is known. Applies only where a run reports GPU seconds (not on Tinker).
+run:                           # version 2.1 (mvw/PLAN_V2.md). Version 1's run block is at git tag mvw-v1.
+  seeds: [0, 1, 2]             # stage 0 is seed 0 only; seeds 1 and 2 only if P1 comes out undetermined
+  noise: 0.10                  # share of reviewer line verdicts that are deliberately wrong (fixed in mvw/reviewer.py)
+  modes: [stated, verdict_only]
+  stage0: {backend: tinker, family: inkling, seed: 0}
+  frontier_h: [anthropic_flagship, anthropic_cheapest]   # S4: flagship at high reasoning and the cheapest tier, each with its own memory
