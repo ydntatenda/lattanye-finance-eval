@@ -356,6 +356,70 @@ version 1 number is a reading of any version 2.1 outcome. The overlap is only th
 statements supply the raw budget lines. The design changes in this version were made for the reasons
 listed at the top, none of which depends on those readings.
 
+## Amendment 1: the routed arm R (15 December 2026)
+
+Written before any version 2.1 result on a real model exists. The only runs so far are on the mock
+model. Nothing else in this plan changes. P1 stays the one confirmatory test.
+
+**Why.** Arms B, C and D-prime are fixed choices: memory, weights, or both for every lesson. The
+hypothesis worth testing is that the right home differs by lesson, and that a system which decides
+by test does at least as well as "both everywhere" while handling a changed rule better.
+
+**What is not new.** Routing between a text memory and weight memory has been published for
+recalling facts about users (Route to Remember, arXiv 2611.05636; Dual-Layer Agentic Memory,
+arXiv 2608.22215) and selective consolidation into LoRA weights has been studied for long-running
+agents (arXiv 2606.26806). In those, supervision comes from a teacher model or a model judge, and
+the content is facts. Our question is whether routing holds when the only signal is a human
+reviewer's verdicts, with wrong verdicts mixed in, practice nobody wrote down, and a rule that
+changes midway.
+
+**Arm R.** Memory in every prompt, as arm B. An adapter trained as follows, at each checkpoint k:
+
+1. Answer every reviewed case so far with the checkpoint's memory in the prompt, the case's own
+   note left out (150 answers at k = 3, 300 at k = 6).
+2. For each line type, on the latest reviewed rounds only (round 3 at k = 3; rounds 5 and 6 at
+   k = 6), count how often the base model matched the reviewer and how often the model with memory
+   matched the reviewer. Then:
+   - fewer than 5 lines: the type stays in memory (no evidence to train on);
+   - the base model matched at least 90%: nothing to learn;
+   - the model with memory matched at least 90%: memory carries it;
+   - otherwise: the mistake persists with the note present, and the type is routed to the weights.
+3. Training set: the reviewed cases that hold at least one line type routed to the weights. On
+   those types the target is the reviewer's verdict. On every other line the target is the answer
+   from step 1, so the adapter is not trained against the memory and never on a verdict the memory
+   has since replaced. Every training prompt carries the memory block without the case's own note.
+   Same trainer, rank and steps as D-prime. If no type is routed to the weights, no adapter is
+   trained and R equals B.
+4. Evaluate on the held-out cases with the memory and R's adapter.
+
+The rule reads reviewed stream cases only. It never sees a held-out case, a rule family or which
+verdicts were flipped. The two constants (90%, 5 lines) are fixed here and in `mvw/run.py`
+(`ROUTE_KEEP`, `ROUTE_MIN_LINES`). Code: `route_table`, `make_routed_examples`, `Run.route`.
+
+**R1, descriptive, with the readings fixed in advance.** Scope-balanced accuracy of R, R minus B and
+R minus D-prime, for K1, K2 + K3, K4 and all, in each mode, with the same paired bootstrap. R is
+also added to the S5 table for the changed rule. How we will read it, verdict_only mode:
+
+- Routing is supported if R is within 2 points of D-prime on K2 + K3 (interval for R minus D-prime
+  inside -2 to +2, or above it) and R is ahead of D-prime on the changed rule's "old bar only"
+  lines, where an adapter trained on old and new verdicts together is expected to slip back.
+- Routing is not supported if R is more than 2 points behind D-prime on K2 + K3 with the interval
+  excluding -2.
+- Anything else is reported as undetermined.
+
+R1 is not a second confirmatory test and no claim rests on it alone. A result on one seed and one
+model is a pilot reading.
+
+**Known limits.** The rule works per line type, so it cannot send one municipality's exception to
+memory and the rest of the same line type to the weights except through the "base model already
+right" branch. The step 1 answers come from the same model whose adapter is then trained, so R can
+inherit that model's mistakes on lines the memory was judged to carry. Both are stated here so they
+are not discovered later as excuses.
+
+**Cost in calls, measured on the mock model, seed 0, both modes:** 9,408 calls (7,299 before this
+amendment) and up to 9 trainings (5 before): R adds one adapter per checkpoint per mode when any
+type is routed to the weights.
+
 ## Changes after the first run
 
 (none yet)

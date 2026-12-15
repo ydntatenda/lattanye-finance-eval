@@ -429,7 +429,8 @@ def test_a_killed_run_resumes_to_identical_rows(built, tmp_path):
     whole = Counting(tmp_path / "a")
     Run(whole, tmp_path / "a" / "stated", 0, "stated", d, "inkling").go()
     want = (tmp_path / "a" / "stated" / "rows.csv.gz").read_bytes()
-    assert whole.n_train == 3                                           # two checkpoints and the shuffled-label control
+    routed = sum(json.loads((tmp_path / "a" / "stated" / f"route_{k}.json").read_text())["adapter"] is not None for k in (3, 6))
+    assert whole.n_train == 3 + routed                                  # two checkpoints, the shuffled-label control, and arm R's adapters
 
     dying = Counting(tmp_path / "b", die_after=1750)                    # dies inside the round-3 adapter's evaluation
     with pytest.raises(Killed):
@@ -442,14 +443,15 @@ def test_a_killed_run_resumes_to_identical_rows(built, tmp_path):
     assert 0 <= dying.n_gen + resumed.n_gen - whole.n_gen < 64          # only the batch in flight at the crash is asked again
     assert dying.n_train + resumed.n_train == whole.n_train             # no adapter was trained twice
     rows = gzip.decompress(want).decode().split("\n")
-    assert {"A", "B", "C", "D", "ORA", "TAB", "WR", "OPP"} <= {r.split(",")[6] for r in rows[1:] if r}
+    assert {"A", "B", "C", "D", "R", "ORA", "TAB", "WR", "OPP"} <= {r.split(",")[6] for r in rows[1:] if r}
 
     # the second mode shares the cache: arm A, the oracle and the control are not fetched again
     shared = CachedBackend(Counting(tmp_path / "c"), tmp_path / "c" / "cache")
     Run(shared, tmp_path / "c" / "stated", 0, "stated", d, "inkling").go()
     first = shared.calls
     Run(shared, tmp_path / "c" / "verdict_only", 0, "verdict_only", d, "inkling").go()
-    assert shared.calls - first <= first - 900 and shared.b.n_train == 5
+    routed_c = sum(json.loads((tmp_path / "c" / m / f"route_{k}.json").read_text())["adapter"] is not None for m in ("stated", "verdict_only") for k in (3, 6))
+    assert shared.calls - first <= first - 900 and shared.b.n_train == 5 + routed_c
     done = Counting(tmp_path / "a")                                     # a finished run does nothing when started again
     Run(done, tmp_path / "a" / "stated", 0, "stated", d, "inkling").go()
     assert done.n_gen == 0 and done.n_train == 0
@@ -480,3 +482,35 @@ def test_descriptive_checks(built, reviews):
     assert len(rows) == 100 and {r["rule"] for r in rows} == {"K1a", "K1c"} and {r["role"] for r in rows} == {"moved", "unmoved"}
     assert all(r["truth"] != r["written"] for r in rows if r["role"] == "moved")      # 'written' holds the trained verdict here
     assert len(rules.OBEDIENCE) == 2 and all(rules.BY_ID[o["rule"]]["kind"] == "K1" for o in rules.OBEDIENCE)
+
+
+def test_routing_rule_and_routed_training_set(built):
+    """Arm R (PLAN_V2 amendment 1): the rule reads only the latest reviewed rounds; training holds only
+    cases with a line type routed to the weights, with reviewer targets on those types alone."""
+    from mvw.run import route_table, make_routed_examples, ROUTE_MIN_LINES
+    from mvw.memory import Memory
+    d, _ = built
+    stream = data.load_stream(d, 0)
+    from mvw.reviewer import review_case, visible
+    from mvw import tabular
+    cases = [c for r in sorted(stream) for c in stream[r]]
+    prod = {c["case_id"]: {"verdicts": v["verdicts"]} for c, v in zip(cases, [tabular.written_answers([c])[c["case_id"]] for c in cases])}
+    vis = [visible(review_case(c, prod[c["case_id"]], 0, "verdict_only")) for c in cases]
+    loo = {rv["case_id"]: {"verdicts": dict(prod[rv["case_id"]]["verdicts"])} for rv in vis}     # memory that changes nothing
+    table = route_table(vis, loo, prod, {5, 6})
+    assert sum(s["lines"] for s in table.values()) == sum(len(rv["lines"]) for rv in vis if rv["round"] in (5, 6))
+    assert all(s["route"] == "memory" for s in table.values() if s["lines"] < ROUTE_MIN_LINES)
+    assert all(s["route"] in ("none", "weights") for s in table.values() if s["lines"] >= ROUTE_MIN_LINES)   # memory equals base here, so it never earns a type
+    to_w = {t for t, s in table.items() if s["route"] == "weights"}
+    assert to_w, "the planted practice must leave some line types below the bar"
+    mem = Memory().add_reviews(vis)
+    exs = make_routed_examples(vis, mem, 0, "verdict_only", loo, table)
+    by_case = {rv["case_id"]: rv for rv in vis}
+    assert exs and len(exs) == 2 * sum(any(l["item_code"] in to_w for l in rv["lines"]) for rv in vis)
+    for e in exs:
+        rv = by_case[e["case_id"]]
+        assert any(l["item_code"] in to_w for l in rv["lines"]) and e["memory"]
+        got = {x["item_code"]: x["verdict"] for x in json.loads(e["target"])["lines"]}
+        for l in rv["lines"]:
+            want = l["reviewer_verdict"] if l["item_code"] in to_w else loo[rv["case_id"]]["verdicts"][l["item_code"]]
+            assert got[l["item_code"]] == want

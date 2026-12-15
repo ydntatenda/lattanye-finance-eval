@@ -21,6 +21,7 @@ import pandas as pd
 B = 2000
 POOLS = {"K1": ["K1"], "K2": ["K2"], "K3": ["K3"], "K2+K3": ["K2", "K3"], "K4": ["K4"], "all": ["K1", "K2", "K3", "K4"]}
 ARM_NAMES = {"A": "A (no memory, no adapter)", "B": "B (memory)", "C": "C (adapter)", "D": "D-prime (memory and adapter)",
+             "R": "R (routed: memory, weights only where memory fails)",
              "F": "frontier with its own memory", "ORA": "oracle memory", "TAB": "trees", "WR": "written rules exactly", "OPP": "always the opposite"}
 S5_RULE = "K1b"
 FINAL = 6
@@ -143,9 +144,9 @@ def analyse(df):
     owned = sorted(f for f in set(df.family) if (df[df.family == f].arm == "D").any())
     modes = [m for m in ("stated", "verdict_only") if m in set(df["mode"])]
     for fam in owned:
-        r = {"P1": p1(df, fam), "levels": {}, "S1": {}, "S2": {}, "S3": {}, "S4": {}, "S5": {}, "references": {}, "midpoint": {}, "checks": {}}
+        r = {"P1": p1(df, fam), "levels": {}, "S1": {}, "S2": {}, "S3": {}, "S4": {}, "S5": {}, "R1": {}, "references": {}, "midpoint": {}, "checks": {}}
         for mode in modes:
-            arms = {a: pick(df, fam, mode, a) for a in ("A", "B", "C", "D", "TAB", "WR", "OPP")}
+            arms = {a: pick(df, fam, mode, a) for a in ("A", "B", "C", "D", "R", "TAB", "WR", "OPP")}
             # levels by kind: scope-balanced accuracy, and its two halves
             lv = {}
             for a, d in arms.items():
@@ -203,12 +204,17 @@ def analyse(df):
             r["S4"][mode] = s4
             # S5: the changed rule
             s5 = {}
-            for a in ("A", "B", "C", "D", "TAB"):
+            for a in ("A", "B", "C", "D", "R", "TAB"):
                 x = arms[a][arms[a].rule == S5_RULE]
                 s5[a] = {"hidden_acc": 100 * x[x.role == "hidden"].correct.mean(), "hidden_n": int((x.role == "hidden").sum()),
                          "old_bar_only_acc": 100 * x[(x.role == "control") & (x.band == 1)].correct.mean(), "old_bar_only_n": int(((x.role == "control") & (x.band == 1)).sum()),
                          "other_controls_acc": 100 * x[(x.role == "control") & (x.band == 0)].correct.mean(), "other_controls_n": int(((x.role == "control") & (x.band == 0)).sum())}
             r["S5"][mode] = s5
+            # R1 (amendment 1, descriptive): the routed arm against memory alone and against memory with the adapter trained on everything
+            r["R1"][mode] = {pool: {"R": boot([arms["R"]], POOLS[pool], lambda v: v),
+                                    "R_minus_B": boot([arms["R"], arms["B"]], POOLS[pool], lambda a, b: a - b),
+                                    "R_minus_D": boot([arms["R"], arms["D"]], POOLS[pool], lambda a, b: a - b)}
+                             for pool in ("K1", "K2+K3", "K4", "all")} if len(arms["R"]) else {}
             # descriptive checks C1 to C3: final checkpoint, 200-case subset (C1, C2) and the obedience items (C3)
             c1, c2 = pick(df, fam, mode, "C1", cases="subset"), pick(df, fam, mode, "C2", cases="subset")
             ck = {"C1": {}, "C2": {}, "C3": {}}
@@ -333,9 +339,15 @@ def report(df, out: Path, mock: bool, cost_files: list[dict], hardware: dict | N
             s5 = r["S5"][mode]
             L += [f"**S5 ({mode}): the rule that changed at round 4 ({S5_RULE}).** Accuracy (%) on lines the new bar escalates, on lines only the old bar escalated, and on its other controls.", "",
                   "| Arm | new bar escalates | only the old bar escalated | other controls |", "|---|---|---|---|"]
-            for a in ("A", "B", "C", "D", "TAB"):
+            for a in ("A", "B", "C", "D", "R", "TAB"):
                 x = s5[a]
                 L.append(f"| {a} | {x['hidden_acc']:.1f} ({x['hidden_n']}) | {x['old_bar_only_acc']:.1f} ({x['old_bar_only_n']}) | {x['other_controls_acc']:.1f} ({x['other_controls_n']}) |")
+            if r["R1"].get(mode):
+                L += ["", f"**R1 ({mode}): the routed arm.** Memory everywhere; the adapter is trained only on line types where the mistake persisted with the note in the prompt. "
+                      "Descriptive, no pass or fail. Training set sizes are in each run's route_3.json and route_6.json.", "",
+                      "| Pool | R | R minus B (memory) | R minus D-prime (adapter trained on everything) |", "|---|---|---|---|"]
+                for pool, x in r["R1"][mode].items():
+                    L.append(f"| {pool} | {fmt_lv(x['R'])} | {fmt_ci(x['R_minus_B'])} | {fmt_ci(x['R_minus_D'])} |")
             ck = r["checks"][mode]
             L += ["", f"**Descriptive checks ({mode}), final checkpoint, no pass or fail.**", "",
                   f"C1, neutral notes: arm B's prompt with its memory replaced by notes of the same length about unrelated line types and other municipalities "

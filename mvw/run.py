@@ -1,6 +1,7 @@
 """Run version 2.1 for one owned model, one seed and one reviewer mode: the 2 x 2 of memory off or
-on and adapter off or on (arms A, B, C and D-prime, written D in the rows), at two checkpoints
-(after round 3 and after round 6), with the reference lines.
+on and adapter off or on (arms A, B, C and D-prime, written D in the rows), plus the routed arm R (memory everywhere,
+weights only for what the memory fails to carry), at two checkpoints (after round 3 and after
+round 6), with the reference lines.
 
   python -m mvw.serial --backend mock --seed 0 --modes stated,verdict_only    # the one command (mvw/RUNBOOK.md)
 
@@ -35,6 +36,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECKPOINTS = (3, 6)
 DISTIL = {3: ({1, 2}, {3}), 6: ({1, 2, 3, 4}, {5, 6})}     # checkpoint -> rounds the rules are written from, rounds they are checked on
 WRITTEN_GATE = 0.70
+ROUTE_KEEP = 0.90          # arm R: a line type needs no training when answers match the reviewer this often on the latest reviewed rounds
+ROUTE_MIN_LINES = 5        # arm R: with fewer recent lines than this there is no evidence to train on, and the type stays in memory
 VERSION = "v21"
 
 
@@ -60,6 +63,63 @@ def make_examples(reviews: list[dict], mem: Memory | None, seed: int, mode: str)
         for form, case in (("as reviewed", rv["case"]), ("line order shuffled", shuffled_case)):
             with_mem = mem is not None and int(hashlib.sha256(f"mem|{seed}|{rv['case_id']}|{form}".encode()).hexdigest(), 16) % 2 == 0
             block = mem.block(case, exclude_case=rv["case_id"]) if with_mem else ""
+            exs.append({"messages": harness.prompt(case, block), "target": harness.target(case, verdicts, reasons),
+                        "case_id": rv["case_id"], "round": rv["round"], "form": form, "memory": bool(block)})
+    return exs
+
+
+def route_table(reviews: list[dict], loo: dict, prod: dict, check_rounds: set[int]) -> dict:
+    """Arm R's routing rule (mvw/PLAN_V2.md, amendment 1). For each line type, on the latest reviewed
+    rounds only: how often the base model matched the reviewer, and how often the model matched with
+    the memory in its prompt (the case's own note left out). 'none': the base model is already right.
+    'memory': the memory carries it. 'weights': the mistake persists with the note present, so it is
+    a candidate for training. It reads reviewed stream cases only, never a held-out case."""
+    stat: dict[str, dict] = {}
+    for rv in reviews:
+        if rv["round"] not in check_rounds:
+            continue
+        for l in rv["lines"]:
+            t, want = l["item_code"], l["reviewer_verdict"]
+            s = stat.setdefault(t, {"lines": 0, "base": 0, "memory": 0})
+            s["lines"] += 1
+            s["base"] += prod[rv["case_id"]]["verdicts"].get(t) == want
+            s["memory"] += loo[rv["case_id"]]["verdicts"].get(t) == want
+    for s in stat.values():
+        n = s["lines"]
+        if n < ROUTE_MIN_LINES:
+            s["route"] = "memory"
+        elif s["base"] / n >= ROUTE_KEEP:
+            s["route"] = "none"
+        elif s["memory"] / n >= ROUTE_KEEP:
+            s["route"] = "memory"
+        else:
+            s["route"] = "weights"
+    return stat
+
+
+def make_routed_examples(reviews: list[dict], mem: Memory, seed: int, mode: str, loo: dict, table: dict) -> list[dict]:
+    """Arm R's training set. Only reviewed cases holding at least one line type routed to the
+    weights. On those line types the target is the reviewer's verdict. On every other line it is
+    what the model already answers with the memory in its prompt, so the adapter is not trained
+    against the memory and never on a verdict the memory has since replaced. Every prompt carries
+    the memory block, built without the case's own note."""
+    to_w = {t for t, s in table.items() if s["route"] == "weights"}
+    exs = []
+    for rv in reviews:
+        if not rv["case_id"].startswith(f"A-r{rv['round']}-") or rv["round"] not in range(1, 7):
+            raise RuntimeError(f"training received a non-stream case {rv['case_id']}")
+        if not any(l["item_code"] in to_w for l in rv["lines"]):
+            continue
+        with_mem = loo[rv["case_id"]]["verdicts"]
+        verdicts = {}
+        for l in rv["lines"]:
+            t, got = l["item_code"], with_mem.get(l["item_code"])
+            verdicts[t] = l["reviewer_verdict"] if t in to_w or got not in ("clear", "escalate") else got
+        reasons = ({l["item_code"]: l["reason"] for l in rv["lines"] if l.get("reason") and verdicts[l["item_code"]] == l["reviewer_verdict"]}
+                   if mode == "stated" else None)
+        shuffled_case = {**rv["case"], "lines": random.Random(f"order|{seed}|{rv['case_id']}").sample(rv["case"]["lines"], len(rv["case"]["lines"]))}
+        for form, case in (("as reviewed", rv["case"]), ("line order shuffled", shuffled_case)):
+            block = mem.block(case, exclude_case=rv["case_id"])
             exs.append({"messages": harness.prompt(case, block), "target": harness.target(case, verdicts, reasons),
                         "case_id": rv["case_id"], "round": rv["round"], "form": form, "memory": bool(block)})
     return exs
@@ -202,8 +262,8 @@ class Run:
 
     def project(self, made: int, wall: float) -> None:
         n_held, n_sub = len(self.guard.cases()), len(self.guard.cases(True))
-        # arm A, oracle, control; B, C, D at both checkpoints; distilling; rule checks; descriptive checks C1 to C3
-        total = (300 + n_held + n_sub + 50) + 3 * (n_held + n_sub) + 2 * 12 + 900 + 2 * n_sub + 200
+        # arm A, oracle, control; B, C, D, R at both checkpoints; R's routing answers; distilling; rule checks; descriptive checks C1 to C3
+        total = (300 + n_held + n_sub + 50) + 4 * (n_held + n_sub) + 450 + 2 * 12 + 900 + 2 * n_sub + 200
         proj = {"event": "projection", "first_calls": made, "wall_s": round(wall, 1),
                 "calls_per_hour": round(3600 * made / wall) if made and wall > 0 else None,
                 "expected_calls_this_mode": total, "note": "arm A, the oracle and the control are shared by the two modes (cached)"}
@@ -236,6 +296,17 @@ class Run:
                      prompts_with_items_dropped_by_the_cap=sum(b[1]["dropped"] > 0 for b in blocks),
                      lines_with_a_match=sum(b[1]["lines_with_a_match"] for b in blocks), lines=sum(b[1]["lines_in_case"] for b in blocks))
         return {c["case_id"]: r for c, r in zip(cases, res)}
+
+    def route(self, k: int, mem: Memory, vis: list[dict], prod: dict) -> dict:
+        """Arm R, step 1: answer every reviewed case so far with the checkpoint's memory, the case's
+        own note left out, then apply the routing rule on the latest reviewed rounds."""
+        revs = [rv for rv in vis if rv["round"] <= k]
+        res = self.answer("R", [(rv["case"], mem.block(rv["case"], exclude_case=rv["case_id"])) for rv in revs])
+        loo = {rv["case_id"]: {"verdicts": r["verdicts"]} for rv, r in zip(revs, res)}
+        table = route_table(revs, loo, prod, DISTIL[k][1])
+        count = {r: sum(s["route"] == r for s in table.values()) for r in ("weights", "memory", "none")}
+        self.log(event="route", checkpoint=k, line_types=len(table), **count)
+        return {"loo": loo, "table": table, "to_weights": sorted(t for t, s in table.items() if s["route"] == "weights")}
 
     def control(self, vis: list[dict], prod: dict) -> dict:
         """Shuffled-label control, once per family and seed (its data are the same in both modes, so
@@ -296,7 +367,7 @@ class Run:
                         if rv["round"] <= k:
                             seen[k][l["_rule"]] = seen[k].get(l["_rule"], 0) + 1
         (self.out / "exposures.json").write_text(json.dumps(seen, indent=1))
-        adapters = {}
+        adapters, routed, mems = {}, {}, {}
         for k in (CHECKPOINTS if not self.frontier else (6,)):
             sub = k != CHECKPOINTS[-1]
             mem = Memory(self.out / "memory").set_state(self.step(f"memory-{k}", lambda: self.build_memory(k, arm, vis)))
@@ -309,6 +380,7 @@ class Run:
                                                                        f"{self.tag()}-{self.mode}-k{k}"))
             ev(f"eval-C-{k}", "C", k, sub, lambda: self.evaluate("C", None, adapters[k], sub))
             ev(f"eval-D-{k}", "D", k, sub, lambda: self.evaluate("D", mem, adapters[k], sub))
+            mems[k] = mem
         if not self.frontier:
             blocks = self.guard.oracle_blocks()
             ev("eval-oracle", "ORA", 0, True, lambda: {c["case_id"]: r for c, r in zip(
@@ -326,9 +398,22 @@ class Run:
                 self.step(f"check-obedience-{arm[-1]}", lambda: {c["case_id"]: r for c, r in zip(ob_cases, self.answer(
                     arm, [(c, mem.block(c, rules=fresh)) for c in ob_cases], ad))})
                 obey.append((arm, f"check-obedience-{arm[-1]}"))
-        self.finish(evals, vis, seen, adapters, obey)
+            if not os.environ.get("MVW_NO_ROUTED"):
+                # arm R (amendment 1): memory everywhere, weights only for what the memory fails to carry.
+                # It runs last, so no step of the 2 x 2 or the checks waits on it.
+                for k in CHECKPOINTS:
+                    sub, mem = k != CHECKPOINTS[-1], mems[k]
+                    revs = [rv for rv in vis if rv["round"] <= k]
+                    rt = self.step(f"route-{k}", lambda: self.route(k, mem, vis, prod))
+                    exs_r = make_routed_examples(revs, mem, self.seed, self.mode, rt["loo"], rt["table"])
+                    routed[k] = self.step(f"train-R-{k}", lambda: self.train(exs_r, f"{self.tag()}-{self.mode}-R-k{k}")) if exs_r else None
+                    (self.out / f"route_{k}.json").write_text(json.dumps({"checkpoint": k, "table": rt["table"], "to_weights": rt["to_weights"],
+                                                                          "training_examples_R": len(exs_r), "training_examples_D": 2 * len(revs),
+                                                                          "adapter": routed[k]}, indent=1))
+                    ev(f"eval-R-{k}", "R", k, sub, lambda: self.evaluate("R", mem, routed[k], sub))
+        self.finish(evals, vis, seen, adapters, obey, routed)
 
-    def finish(self, evals, vis, seen, adapters, obey=()):
+    def finish(self, evals, vis, seen, adapters, obey=(), routed=None):
         base = {"backend": self.b.backend, "family": self.family, "model_id": self.b.model_id, "source_family": self.source_family,
                 "seed": self.seed, "mode": self.mode}
         rows = []
@@ -358,7 +443,7 @@ class Run:
         think = {a: {"replies": len(v), "mean_output_tokens": round(sum(x[0] for x in v) / len(v), 1),
                      "mean_answer_tokens_estimate": round(sum(x[1] for x in v) / len(v) / 4, 1),
                      "mean_thinking_tokens_estimate": round(sum(x[0] - x[1] / 4 for x in v) / len(v), 1)} for a, v in sorted(first.items()) if a and v}
-        cost = {"steps": {k: {x: y for x, y in v.items() if x != "first"} for k, v in self.stats.items()}, "trainings": self.trainings, "adapters": adapters,
+        cost = {"steps": {k: {x: y for x, y in v.items() if x != "first"} for k, v in self.stats.items()}, "trainings": self.trainings, "adapters": adapters, "adapters_routed": routed or {},
                 "prompts": sum(s["prompts"] for s in self.stats.values()), "calls": sum(s["calls"] for s in self.stats.values()),
                 "generation_usd": sum(s["usd"] for s in self.stats.values()), "training_usd": sum(t["usd"] for t in self.trainings),
                 "first_50_replies_per_arm": think,

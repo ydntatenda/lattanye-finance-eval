@@ -10,7 +10,7 @@ finished: **stage 0 first, alone, end to end. Nothing on paid GPUs until it has 
 
 | Account | Why | Cost |
 |---|---|---|
-| Tinker, with a small positive balance (`TINKER_API_KEY` in the environment) | Inkling 2 Mini: sampling and 5 LoRA trainings | Free tier within its rate limits (Dec 2026) |
+| Tinker, with a small positive balance (`TINKER_API_KEY` in the environment) | Inkling 2 Mini: sampling and up to 9 LoRA trainings (5 for the 2 x 2, up to 4 for the routed arm R) | Free tier within its rate limits (Dec 2026) |
 
 No Modal, no Hugging Face token and no frontier key for stage 0. Run it from a laptop or any machine
 that stays on. If the machine sleeps or the process dies, nothing is lost: start the same command again.
@@ -37,9 +37,11 @@ python -m mvw.serial --backend tinker --family inkling --seed 0 --modes stated,v
 python -m mvw.analyze --results mvw_results     # writes mvw_results/report/REPORT.md
 ```
 
-About 7,300 calls for both modes together (4,129 prompts a mode; the second mode finds arm A, the
-oracle and the control in the cache) and 5 trainings: two checkpoints in each mode and the
-shuffled-label control once. Modes run one after another and one adapter trains at a time. Tinker
+About 9,400 calls for both modes together on the mock model (5,188 prompts a mode; the second mode
+finds arm A, the oracle and the control in the cache) and up to 9 trainings: two checkpoints in
+each mode, the shuffled-label control once, and up to one adapter per checkpoint per mode for the
+routed arm R (PLAN_V2 amendment 1). Arm R runs last in each mode; `MVW_NO_ROUTED=1` in the
+environment skips it. Modes run one after another and one adapter trains at a time. Tinker
 limits concurrent training clients; `--parallel 2` and `--max-train-clients` exist, leave them alone
 on the free tier.
 
