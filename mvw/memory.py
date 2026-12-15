@@ -1,23 +1,49 @@
-"""Readable memory (arms B, D and E). Two markdown files per memory: notes.md (one note per
-reviewer correction) and rules.md (rules the owned model distils from the notes). Each round:
-add the round's corrections, distil rules for line types with enough notes, keep a rule only if
-it improves accuracy on earlier reviewed cases, expire rules and notes that hurt, and merge notes
-a kept rule covers. A snapshot of both files is written every round so an auditor can read
-exactly what the model was told and when.
+"""Readable memory (arm B, arm D-prime and the frontier arms). Version 2.1 (mvw/PLAN_V2.md).
 
-Memory only ever sees reviewed stream cases (rounds 1 to 6). It never sees held-out data."""
+  notes       one per reviewed case, holding the whole case as the arm saw it (municipality name
+              and type, every line with all calculator columns) and the reviewer's verdict and
+              reason for every line. Memory therefore holds every line verdict the adapter
+              trains on. A note says what the reviewer's verdict was, never what we answered.
+  retrieval   every line of the case being answered gets its own best-matching past line first
+              (same line type; then the same municipality; then the nearest variance %); then
+              the rules in scope; then second-best past lines while there is room.
+  rules       carry a scope: all lines, a line type, a set of line types, a municipality or a
+              municipality type. A model distils candidate rules from the notes of the early
+              rounds; a candidate is kept only if it improves the answers on at least 2 cases
+              (net) of later reviewed rounds that were not used to write it.
+  cap         the memory block of one prompt never exceeds 2,000 tokens (characters / 4).
+
+rules.md and notes.md are written at every checkpoint so an auditor can read exactly what the
+model was told. Memory only ever sees reviewed stream cases. It never sees held-out data."""
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
 
+from . import rules as written_rules
+
 ALLOWED_ROUNDS = {1, 2, 3, 4, 5, 6}
-MIN_NOTES = 3
-MAX_GROUPS = 12
-VAL_CASES = 40
-NOTES_PER_CODE = 3
-MAX_NOTES = 8
+MIN_DEVIATIONS = 3       # reviewer verdicts that depart from the written rules on a line type before a rule is distilled
+MIN_MUNI_DEVIATIONS = 2  # the same, on one line type of one municipality
+MAX_TYPE_PROMPTS = 8
+MAX_MUNI_PROMPTS = 4
+MIN_GAIN_CASES = 2       # a candidate rule must improve at least this many later cases, net
+SLOTS_PER_LINE = 2
+TOKEN_CAP = 2000         # hard cap on the memory block of one prompt
+CHARS_PER_TOKEN = 4
+H_RULES = "What the reviewers do (rules distilled from earlier reviews):"
+H_LINES = "Earlier reviewed lines most like the lines of this case:"
+DISTIL_SYSTEM = "You write short, exact rules."
+FORMAT = ("Reply in exactly this form, or with the single word NONE if the verdicts show no consistent pattern:\n"
+          "SCOPE: <the 4-digit line types the rule covers, separated by commas, or all>; MUNICIPALITY: <a municipality's name, or any>; "
+          "TYPE: <metro, local, district or any>\nRULE: <one sentence saying exactly when to escalate and when to clear, with any "
+          "threshold or condition the verdicts show>")
+
+
+def tokens(text: str) -> int:
+    """Token count used everywhere for memory: characters / 4, rounded up."""
+    return (len(text) + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN
 
 
 def _assert_stream(review):
@@ -26,199 +52,250 @@ def _assert_stream(review):
         raise RuntimeError(f"memory received a non-stream case: {review['case_id']}")
 
 
-def note_text(n: dict) -> str:
-    pct = "n/a" if n["pct"] is None else f"{n['pct']:+.1f}%"
-    orig = " no original budget;" if n["orig_blank"] else ""
-    reason = f' Reviewer said: "{n["reason"]}"' if n["reason"] else ""
-    return (f"- {n['item_label']} ({n['item_code']}, {n['line_type']}):{orig} variance R{n['variance']:,.0f} ({pct} of adjusted). "
-            f"We said {n['model_verdict']}; the reviewer said {n['reviewer_verdict']}.{reason}")
+def _pct(x) -> str:
+    return "n/a" if x is None else f"{x:+.1f}%"
+
+
+def _money(x) -> str:
+    return "blank" if x is None else f"R{x:,.0f}"
+
+
+def line_text(note: dict, l: dict) -> str:
+    """One past line as the prompt shows it: its municipality, all its calculator columns, the
+    reviewer's verdict and reason, and the other lines of its statement in short."""
+    others = ", ".join(f"{o['item_code']} {_pct(o['variance_pct_of_adjusted'])}" for o in note["lines"] if o["item_code"] != l["item_code"])
+    reason = f' Reason: "{l["reason"]}"' if l["reason"] else ""
+    return (f"- {note['municipality']} ({note['municipality_type']}), year {note['financial_year_end']} | {l['item_label']} "
+            f"({l['item_code']}, {l['line_type']}): original {_money(l['original_budget'])}, adjusted {_money(l['adjusted_budget'])}, "
+            f"actual {_money(l['audited_actual'])}, variance {_money(l['variance'])} ({_pct(l['variance_pct_of_adjusted'])} of adjusted), "
+            f"adjustment {_pct(l['adjustment_pct_of_original'])} of original. The reviewer's verdict was {l['reviewer_verdict']}.{reason} "
+            f"Same statement: {others}.")
+
+
+def scope_text(r: dict) -> str:
+    parts = []
+    if r["line_types"]:
+        parts.append("line types " + ", ".join(r["line_types"]))
+    if r["municipality"]:
+        parts.append(r["municipality"])
+    if r["municipality_type"]:
+        parts.append(f"{r['municipality_type']} municipalities")
+    return "; ".join(parts) or "all lines"
+
+
+def in_scope(r: dict, case: dict) -> bool:
+    return ((not r["line_types"] or any(l["item_code"] in r["line_types"] for l in case["lines"]))
+            and (not r["municipality"] or r["municipality"] == case["municipality"])
+            and (not r["municipality_type"] or r["municipality_type"] == case["municipality_type"]))
+
+
+def parse_rule(text: str, rid: str, round_no: int) -> dict | None:
+    """A distiller's reply as a scoped rule, or None (NONE, or a reply that is not in the form)."""
+    t = (text or "").strip()
+    m = re.search(r"SCOPE:\s*(.*?);\s*MUNICIPALITY:\s*(.*?);\s*TYPE:\s*(\w+)\s*\n\s*RULE:\s*(.+)", t, re.S)
+    if not m or t[:10].upper().startswith("NONE"):
+        return None
+    codes = re.findall(r"\b\d{4}\b", m.group(1))
+    muni = m.group(2).strip().strip(".")
+    mtype = m.group(3).strip().lower()
+    return {"id": rid, "line_types": sorted(set(codes)), "municipality": "" if muni.lower() in ("any", "") else muni,
+            "municipality_type": mtype if mtype in ("metro", "local", "district") else "",
+            "text": " ".join(m.group(4).split())[:400], "round": round_no, "status": "candidate"}
 
 
 class Memory:
-    def __init__(self, path: Path):
-        self.path = Path(path)
-        self.path.mkdir(parents=True, exist_ok=True)
-        self.notes: list[dict] = []
+    def __init__(self, path: Path | None = None):
+        self.path = Path(path) if path else None
+        self.notes: list[dict] = []     # one per reviewed case
         self.rules: list[dict] = []
         self.log: list[dict] = []
+        self._by_code: dict[str, list[tuple[dict, dict]]] = {}
 
     # ---------- writing ----------
-    def add_reviews(self, reviews: list[dict]) -> None:
+    def add_reviews(self, reviews: list[dict]) -> "Memory":
         for rv in reviews:
             _assert_stream(rv)
-            feats = {l["item_code"]: l for l in rv["case"]["lines"]}
-            for l in rv["lines"]:
-                if l["reviewer_verdict"] == l["model_verdict"]:
-                    continue  # only corrections become notes
-                f = feats[l["item_code"]]
-                self.notes.append({"id": f"n{len(self.notes)}", "round": rv["round"], "case_id": rv["case_id"],
-                                   "item_code": f["item_code"], "item_label": f["item_label"], "line_type": f["line_type"],
-                                   "variance": f["variance"] or 0.0, "pct": f["variance_pct_of_adjusted"],
-                                   "orig_blank": f["original_budget"] in (None, 0.0),
-                                   "model_verdict": l["model_verdict"], "reviewer_verdict": l["reviewer_verdict"],
-                                   "reason": l["reason"], "status": "active"})
+            case = rv["case"]
+            got = {l["item_code"]: l for l in rv["lines"]}
+            note = {"case_id": rv["case_id"], "round": rv["round"], "municipality": case["municipality"],
+                    "municipality_type": case["municipality_type"], "financial_year_end": case["financial_year_end"],
+                    "lines": [{**l, "reviewer_verdict": got[l["item_code"]]["reviewer_verdict"], "reason": got[l["item_code"]].get("reason", "")}
+                              for l in case["lines"]]}
+            self.notes.append(note)
+            for l in note["lines"]:
+                self._by_code.setdefault(l["item_code"], []).append((note, l))
+        return self
 
-    def active_notes(self, code=None):
-        return [n for n in self.notes if n["status"] == "active" and (code is None or n["item_code"] == code)]
+    def received(self) -> set[tuple[str, str, str]]:
+        """Every line verdict this memory has been given: (case, line, reviewer's verdict)."""
+        return {(n["case_id"], l["item_code"], l["reviewer_verdict"]) for n in self.notes for l in n["lines"]}
 
-    def active_rules(self, code=None):
-        return [r for r in self.rules if r["status"] == "active" and (code is None or r["item_code"] == code)]
+    def active_rules(self) -> list[dict]:
+        return [r for r in self.rules if r["status"] == "active"]
 
     # ---------- reading ----------
-    def block(self, case: dict, exclude_rule: str | None = None, exclude_code_notes: str | None = None,
-              extra_rule: dict | None = None) -> str:
-        codes = [l["item_code"] for l in case["lines"]]
-        rls = [r for r in self.active_rules() if r["item_code"] in codes and r["id"] != exclude_rule]
-        if extra_rule and extra_rule["item_code"] in codes:
-            rls = [r for r in rls if r["item_code"] != extra_rule["item_code"]] + [extra_rule]
-        ruled = {r["item_code"] for r in rls}
-        notes = []
-        for l in case["lines"]:
-            c = l["item_code"]
-            if c in ruled or c == exclude_code_notes:
-                continue
-            cand = self.active_notes(c)
-            p = l["variance_pct_of_adjusted"] or 0.0
-            cand.sort(key=lambda n: (abs((n["pct"] or 0.0) - p), -n["round"]))
-            notes += cand[:NOTES_PER_CODE]
-        notes = notes[:MAX_NOTES]
-        parts = []
-        if rls:
-            parts.append("Rules:\n" + "\n".join(f"- {r['text']}" for r in rls))
-        if notes:
-            parts.append("Past corrections:\n" + "\n".join(note_text(n) for n in notes))
-        return "\n\n".join(parts)
+    def matches(self, case: dict, line: dict, rounds=None, exclude_case=None) -> list[tuple[dict, dict]]:
+        """Past lines of the same line type, best match first: the same municipality, then the nearest
+        variance %, then the most recent."""
+        p = line["variance_pct_of_adjusted"] or 0.0
+        cand = [(n, l) for n, l in self._by_code.get(line["item_code"], [])
+                if n["case_id"] != exclude_case and (rounds is None or n["round"] in rounds)]
+        cand.sort(key=lambda nl: (nl[0]["municipality"] != case["municipality"], abs((nl[1]["variance_pct_of_adjusted"] or 0.0) - p),
+                                  -nl[0]["round"], nl[0]["case_id"]))
+        return cand[:SLOTS_PER_LINE]
+
+    def build_block(self, case: dict, rules: list[dict] | None = None, rounds=None, exclude_case: str | None = None) -> tuple[str, dict]:
+        """The memory block for one case, never over 2,000 tokens, and what it holds. Priority under
+        the cap: every line's best-matching past line; the rules in scope; second-best past lines.
+        `rules` replaces the active rules (validation); `rounds` limits the notes to some rounds;
+        `exclude_case` leaves one case's own note out (a training prompt must not hold its own answer)."""
+        rls = [r for r in (self.active_rules() if rules is None else rules) if in_scope(r, case)]
+        per_line = [self.matches(case, l, rounds, exclude_case) for l in case["lines"]]
+        budget = TOKEN_CAP * CHARS_PER_TOKEN
+        size, seen = 0, set()
+        kept_lines, kept_rules, dropped = [], [], 0
+
+        def take(text, bucket, head):
+            nonlocal size, dropped
+            cost = len(text) + 1 + (len(head) + 2 if not bucket else 0)
+            if size + cost > budget:
+                dropped += 1
+                return
+            bucket.append(text); size += cost
+        for rank in range(SLOTS_PER_LINE):
+            for m in per_line:
+                if rank < len(m) and (m[rank][0]["case_id"], m[rank][1]["item_code"]) not in seen:
+                    seen.add((m[rank][0]["case_id"], m[rank][1]["item_code"]))
+                    take(line_text(*m[rank]), kept_lines, H_LINES)
+            if rank == 0:
+                for r in rls:
+                    take(f"- [{scope_text(r)}] {r['text']}", kept_rules, H_RULES)
+        parts = ([H_RULES + "\n" + "\n".join(kept_rules)] if kept_rules else []) + ([H_LINES + "\n" + "\n".join(kept_lines)] if kept_lines else [])
+        text = "\n\n".join(parts)
+        assert tokens(text) <= TOKEN_CAP
+        first = sum(1 for m in per_line if m)
+        return text, {"tokens": tokens(text), "rules": len(kept_rules), "lines": len(kept_lines), "dropped": dropped,
+                      "lines_with_a_match": first, "lines_in_case": len(case["lines"])}
+
+    def block(self, case: dict, **kw) -> str:
+        return self.build_block(case, **kw)[0]
 
     def size_tokens(self) -> int:
-        txt = "\n".join(r["text"] for r in self.active_rules()) + "\n".join(note_text(n) for n in self.active_notes())
-        return len(txt) // 4
+        """Size of everything the memory holds (one prompt gets at most the cap)."""
+        return tokens("\n".join(r["text"] for r in self.active_rules()) + "\n".join(line_text(n, l) for n in self.notes for l in n["lines"]))
 
-    # ---------- distilling and validating ----------
-    def distil_prompts(self) -> list[tuple[str, list[dict]]]:
-        groups = {}
-        for n in self.active_notes():
-            groups.setdefault(n["item_code"], []).append(n)
-        ranked = sorted((g for g in groups.values() if len(g) >= MIN_NOTES), key=len, reverse=True)[:MAX_GROUPS]
+    # ---------- distilling ----------
+    def distil_prompts(self, rounds: set[int], max_types: int = MAX_TYPE_PROMPTS, max_munis: int = MAX_MUNI_PROMPTS) -> list[dict]:
+        """One prompt for each line type where the reviewer most often departed from the written
+        rules, and one for each municipality with repeated departures on one line type. Only the
+        notes of `rounds` are shown: the later rounds are kept back to check the rules on."""
+        dev: dict[str, list] = {}
+        same: dict[str, list] = {}
+        muni: dict[tuple[str, str], list] = {}
+        for n in self.notes:
+            if n["round"] not in rounds:
+                continue
+            for l in n["lines"]:
+                if l["reviewer_verdict"] != written_rules.written(l)[0]:
+                    dev.setdefault(l["item_code"], []).append((n, l))
+                    muni.setdefault((n["municipality"], l["item_code"]), []).append((n, l))
+                else:
+                    same.setdefault(l["item_code"], []).append((n, l))
         out = []
-        for g in ranked:
-            label, code = g[0]["item_label"], g[0]["item_code"]
-            body = "\n".join(note_text(n) for n in g[-30:])
-            msg = (f"These are a municipal reviewer's corrections to our answers on '{label}' ({code}) lines.\n\n{body}\n\n"
-                   f"Write the one rule the reviewer is applying to {label} ({code}) lines, as one sentence starting "
-                   f"'For {label} ({code}) lines:'. Say exactly when to escalate and when to clear, with any threshold "
-                   f"the corrections show. If the corrections show no consistent pattern, reply NONE.")
-            out.append((code, [{"role": "system", "content": "You write short, exact rules."}, {"role": "user", "content": msg}]))
+        for code, g in sorted((kv for kv in dev.items() if len(kv[1]) >= MIN_DEVIATIONS), key=lambda kv: (-len(kv[1]), kv[0]))[:max_types]:
+            label = g[0][1]["item_label"]
+            body = ("Verdicts that depart from the written rules:\n" + "\n".join(line_text(n, l) for n, l in g[-16:]) +
+                    "\n\nVerdicts that follow the written rules:\n" + "\n".join(line_text(n, l) for n, l in same.get(code, [])[-8:]))
+            msg = (f"These are a municipal reviewer's verdicts on '{label}' ({code}) lines. The written rules are:\n\n"
+                   f"{written_rules.WRITTEN_RULES_TEXT}\n{body}\n\nWrite the one rule the reviewer is applying on top of the written rules. "
+                   f"It may depend on the municipality type, on the adjustment, or on another line of the same statement, and it may cover "
+                   f"more line types than this one. Some verdicts may be mistakes.\n{FORMAT}")
+            out.append({"key": f"type-{code}", "label": label, "kind": "type", "code": code, "deviations": [l for _, l in g],
+                        "messages": [{"role": "system", "content": DISTIL_SYSTEM}, {"role": "user", "content": msg}]})
+        ranked = sorted((kv for kv in muni.items() if len(kv[1]) >= MIN_MUNI_DEVIATIONS), key=lambda kv: (-len(kv[1]), kv[0]))[:max_munis]
+        for (name, code), g in ranked:
+            label = g[0][1]["item_label"]
+            msg = (f"These are a municipal reviewer's verdicts on '{label}' ({code}) lines of {name} that depart from the written rules:\n\n"
+                   + "\n".join(line_text(n, l) for n, l in g[-8:]) +
+                   f"\n\nIf the reviewer treats this line differently for {name}, write that as one rule.\n{FORMAT}")
+            out.append({"key": f"muni-{code}-{name}", "label": label, "kind": "muni", "code": code, "municipality": name,
+                        "deviations": [l for _, l in g],
+                        "messages": [{"role": "system", "content": DISTIL_SYSTEM}, {"role": "user", "content": msg}]})
         return out
 
-    def propose(self, gen, round_no: int) -> list[dict]:
-        items = self.distil_prompts()
+    def propose(self, gen, rounds: set[int], round_no: int, **kw) -> list[dict]:
+        items = self.distil_prompts(rounds, **kw)
         if not items:
             return []
-        outs = gen([m for _, m in items], meta=[{"kind": "distil", "notes": self.active_notes(c)} for c, _ in items])
+        outs = gen([it["messages"] for it in items],
+                   meta=[{"kind": "distil", "about": it["kind"], **{k: it[k] for k in ("key", "label", "code", "deviations")},
+                          "municipality": it.get("municipality", "")} for it in items])
         cands = []
-        for (code, _), o in zip(items, outs):
-            t = (o["text"] or "").strip()
-            m = re.search(r"For .*?\(" + code + r"\) lines:.*", t, re.S)
-            if not m or "NONE" in t[:10]:
-                continue
-            text = " ".join(m.group(0).split())[:400]
-            cands.append({"id": f"r{round_no}-{code}", "item_code": code, "text": text, "round": round_no, "status": "candidate"})
+        for i, (it, o) in enumerate(zip(items, outs)):
+            r = parse_rule(o.get("text", ""), f"c{round_no}-{i:02d}", round_no)
+            if r:
+                cands.append(r)
         return cands
 
-    def validate(self, answer_fn, val_reviews: list[dict], round_no: int, cands: list[dict]) -> None:
-        """Keep a candidate only if it beats the current memory on earlier reviewed cases that
-        contain its line type; expire an existing rule, or a line type's notes, if removing it
-        does not hurt. Labels are the reviewer's verdicts (including its mistakes)."""
+    # ---------- validating ----------
+    def validate(self, answer_fn, val_reviews: list[dict], cands: list[dict], note_rounds: set[int], min_gain: int = MIN_GAIN_CASES) -> dict:
+        """Out-of-sample check. Each candidate is tried on the later reviewed cases in its scope,
+        which were not used to write it and whose notes are not in the prompt: the same prompt with
+        and without the rule. It is kept only if it improves at least `min_gain` cases, net (a case
+        improves when more of its lines match the reviewer's verdicts). Identical prompts are sent once."""
         for rv in val_reviews:
             _assert_stream(rv)
-        jobs, keys = [], []
+        index, pairs = {}, []
 
-        def cases_with(code):
-            return [rv for rv in val_reviews if any(l["item_code"] == code for l in rv["lines"])][-VAL_CASES:]
-
+        def ask(case, text):
+            k = (case["case_id"], text)
+            if k not in index:
+                index[k] = len(pairs); pairs.append((case, text))
+            return index[k]
+        plan = []
         for c in cands:
-            vs = cases_with(c["item_code"])
-            if vs:
-                jobs.append(("cand", c, vs))
-        for r in self.active_rules():
-            vs = cases_with(r["item_code"])
-            if vs:
-                jobs.append(("rule", r, vs))
-        ruled = {r["item_code"] for r in self.active_rules()} | {c["item_code"] for c in cands}
-        for code in {n["item_code"] for n in self.active_notes()} - ruled:
-            vs = cases_with(code)
-            if vs:
-                jobs.append(("notes", {"item_code": code}, vs))
-        # one batched call: for each job, the case with and without the item
-        prompts_with, prompts_without = [], []
-        for kind, obj, vs in jobs:
-            for rv in vs:
-                case = rv["case"]
-                if kind == "cand":
-                    prompts_with.append((case, self.block(case, extra_rule=obj)))
-                    prompts_without.append((case, self.block(case)))
-                elif kind == "rule":
-                    prompts_with.append((case, self.block(case)))
-                    prompts_without.append((case, self.block(case, exclude_rule=obj["id"])))
-                else:
-                    prompts_with.append((case, self.block(case)))
-                    prompts_without.append((case, self.block(case, exclude_code_notes=obj["item_code"])))
-        if not jobs:
-            return
-        res_w = answer_fn(prompts_with)
-        res_wo = answer_fn(prompts_without)
-        i = 0
-        for kind, obj, vs in jobs:
-            code = obj["item_code"]
-            gain = 0
-            for rv in vs:
-                truth = {l["item_code"]: l["reviewer_verdict"] for l in rv["lines"]}
-                gain += int(res_w[i]["verdicts"].get(code) == truth[code]) - int(res_wo[i]["verdicts"].get(code) == truth[code])
-                i += 1
-            g = gain / len(vs)
-            if kind == "cand":
-                if g > 0:
-                    for r in self.active_rules(code):
-                        r["status"] = f"merged into {obj['id']}"
-                    obj["status"], obj["val_gain"] = "active", g
-                    self.rules.append(obj)
-                    for n in self.active_notes(code):
-                        n["status"] = f"covered by {obj['id']}"
-                else:
-                    obj["status"], obj["val_gain"] = "rejected", g
-                    self.rules.append(obj)
-            elif kind == "rule" and g < 0:
-                obj["status"] = f"expired round {round_no}"
-                for n in self.notes:
-                    if n["status"] == f"covered by {obj['id']}":
-                        n["status"] = "active"
-            elif kind == "notes" and g < 0:
-                for n in self.active_notes(code):
-                    n["status"] = f"expired round {round_no}"
-            self.log.append({"round": round_no, "kind": kind, "item_code": code, "id": obj.get("id"), "gain": g, "n": len(vs)})
-
-    def retire(self, rule_id: str, why: str) -> None:
-        for r in self.rules:
-            if r["id"] == rule_id:
-                r["status"] = why
-        for n in self.notes:
-            if n["status"] == f"covered by {rule_id}":
-                n["status"] = why
+            for rv in val_reviews:
+                if in_scope(c, rv["case"]):
+                    plan.append((c["id"], rv, ask(rv["case"], self.block(rv["case"], rules=[c], rounds=note_rounds)),
+                                 ask(rv["case"], self.block(rv["case"], rules=[], rounds=note_rounds))))
+        res = answer_fn(pairs) if pairs else []
+        gain = {c["id"]: [0, 0, 0] for c in cands}      # improved, worsened, cases tried
+        for cid, rv, iw, io in plan:
+            truth = {l["item_code"]: l["reviewer_verdict"] for l in rv["lines"]}
+            w = sum(res[iw]["verdicts"].get(k) == v for k, v in truth.items())
+            o = sum(res[io]["verdicts"].get(k) == v for k, v in truth.items())
+            gain[cid][0] += w > o; gain[cid][1] += w < o; gain[cid][2] += 1
+        for c in cands:
+            up, down, n = gain[c["id"]]
+            c["val_improved"], c["val_worsened"], c["val_cases"] = up, down, n
+            c["status"] = "active" if up - down >= min_gain else "rejected"
+            self.rules.append(c)
+            self.log.append({"id": c["id"], "scope": scope_text(c), "improved": up, "worsened": down, "cases": n, "kept": c["status"] == "active"})
+        return {"candidates": len(cands), "kept": sum(c["status"] == "active" for c in cands), "prompts": len(pairs)}
 
     # ---------- files ----------
-    def save(self, round_no: int) -> None:
-        snap = self.path / f"round_{round_no}"
-        snap.mkdir(parents=True, exist_ok=True)
-        rules_md = "# Rules\n\n" + "\n".join(f"- [{r['status']}] {r['text']} (added round {r['round']}, validation gain {r.get('val_gain', 0):+.2f})" for r in self.rules)
-        notes_md = "# Notes\n\n" + "\n".join(f"[{n['status']}] round {n['round']} {note_text(n)}" for n in self.notes)
-        for d in (snap, self.path):
-            (d / "rules.md").write_text(rules_md + "\n", encoding="utf-8")
-            (d / "notes.md").write_text(notes_md + "\n", encoding="utf-8")
-        (snap / "state.json").write_text(json.dumps({"notes": self.notes, "rules": self.rules, "log": self.log}))
+    def state(self) -> dict:
+        return {"notes": self.notes, "rules": self.rules, "log": self.log}
+
+    def set_state(self, st: dict) -> "Memory":
+        self.notes, self.rules, self.log = st["notes"], st["rules"], st["log"]
+        self._by_code = {}
+        for n in self.notes:
+            for l in n["lines"]:
+                self._by_code.setdefault(l["item_code"], []).append((n, l))
+        return self
+
+    def save(self, name: str) -> None:
+        d = self.path / name
+        d.mkdir(parents=True, exist_ok=True)
+        rules_md = "# Rules\n\n" + "\n".join(
+            f"- [{r['status']}] [{scope_text(r)}] {r['text']} (improved {r.get('val_improved', 0)} later cases, worsened "
+            f"{r.get('val_worsened', 0)}, of {r.get('val_cases', 0)} tried)" for r in self.rules)
+        notes_md = "# Notes\n\n" + "\n\n".join(f"## {n['case_id']} (round {n['round']})\n" + "\n".join(line_text(n, l) for l in n["lines"]) for n in self.notes)
+        (d / "rules.md").write_text(rules_md + "\n", encoding="utf-8")
+        (d / "notes.md").write_text(notes_md + "\n", encoding="utf-8")
+        (d / "state.json").write_text(json.dumps(self.state()))
 
     @classmethod
-    def load(cls, path: Path, round_no: int) -> "Memory":
-        m = cls(path)
-        st = json.loads((Path(path) / f"round_{round_no}" / "state.json").read_text())
-        m.notes, m.rules, m.log = st["notes"], st["rules"], st["log"]
-        return m
+    def load(cls, path: Path, name: str) -> "Memory":
+        return cls(path).set_state(json.loads((Path(path) / name / "state.json").read_text()))

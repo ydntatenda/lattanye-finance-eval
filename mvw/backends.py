@@ -33,6 +33,7 @@ def parse_table(prompt_text: str) -> list[dict]:
             x = x.replace(",", "").replace("%", "").strip()
             return None if x == "" else float(x)
         out.append({"item_code": d["item_code"], "item_label": d["item_label"], "line_type": d["line_type"],
+                    "municipality_type": d.get("municipality_type", ""),
                     "original_budget": num(d["original_budget"]), "adjusted_budget": num(d["adjusted_budget"]),
                     "audited_actual": num(d["audited_actual"]), "variance": num(d["variance"]),
                     "variance_pct_of_adjusted": num(d["variance_pct_of_adjusted"]),
@@ -44,89 +45,138 @@ def parse_table(prompt_text: str) -> list[dict]:
 
 
 class MockBackend:
-    """Imitates a small model: applies the written rules from the calculator columns, makes a few
-    random slips, follows memory rules written in the mock's own rule format, and 'learns' from
-    training data as a lookup of how the reviewer departed from the written rules by line type
-    and variance sign."""
+    """Imitates a small model so that every part of the pipeline has something to do. It applies the
+    written rules from the calculator columns, makes a few random slips, follows memory rules and
+    past lines written in the formats mvw.memory produces, applies the oracle memory when it is
+    given one, and 'learns' from training data as two lookups of how the reviewer departed from the
+    written rules: by line type and variance sign, and by municipality and line type. It is not a
+    realistic learner. Costs use made-up prices so the cost arithmetic is exercised; nothing it
+    returns depends on the clock."""
 
     family, model_id, backend = "mock", "mock-learner", "mock"
+    MUNI = re.compile(r"\n\nMunicipality: (.*)\nMunicipality type: (\w+)\n")
+    TYPE_RULE = re.compile(r"On [^\n]*?\((\d{4})\) lines, (escalate|clear) when (over|under) budget(?: by more than ([\d.]+)%)?")
+    MUNI_RULE = re.compile(r"For ([^\n]*?): on [^\n]*?\((\d{4})\) lines, always (escalate|clear)")
+    PAST = re.compile(r"^- (.+?) \((?:metro|local|district)\), year \d+ \| [^\n]*?\((\d{4}), (?:revenue|expenditure|other)\):[^\n]*?"
+                      r"\(([+-][\d.]+)% of adjusted\)[^\n]*?The reviewer's verdict was (\w+)", re.M)
+    ORACLE = re.compile(r"Standing arrangement for this municipality on [^\n]*? \((\d{4})\): (always clear|escalate)")
 
-    def __init__(self, workdir: Path, slip: float = 0.03):
+    def __init__(self, workdir: Path, slip: float = 0.03, prices: dict | None = None):
         self.dir = Path(workdir) / "mock_adapters"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.slip = slip
+        self.prices = prices or {"input_per_m": 0.15, "output_per_m": 0.50, "train_per_m": 0.75}   # made up
 
     def _rng(self, text, adapter):
         return random.Random(hashlib.sha256((text + str(adapter)).encode()).hexdigest())
+
+    def _usd(self, n_in, n_out):
+        return n_in / 1e6 * self.prices["input_per_m"] + n_out / 1e6 * self.prices["output_per_m"]
+
+    def has_adapter(self, name: str) -> bool:
+        return (self.dir / f"{name}.json").exists()
 
     def generate(self, convs, adapter=None, meta=None):
         table = json.loads((self.dir / f"{adapter}.json").read_text()) if adapter else {}
         out = []
         for i, conv in enumerate(convs):
-            t0 = time.time()
             text = conv[-1]["content"]
+            n_in = sum(len(m["content"]) for m in conv) // 4
             if meta and meta[i] and meta[i].get("kind") == "distil":
-                out.append(self._distil(meta[i]["notes"]))
+                txt = self._distil(meta[i])
+                out.append({"text": txt, "input_tokens": n_in, "output_tokens": max(1, len(txt) // 4), "latency_s": 0.0, "gpu_s": 0.0,
+                            "usd": self._usd(n_in, max(1, len(txt) // 4))})
                 continue
             lines = parse_table(text)
-            mem_rules = re.findall(r"For .*?\((\d{4})\) lines: (escalate|clear) when over budget(?: by more than ([\d.]+)%)?", text)
-            mem_notes = re.findall(r"\((\d{4}), (?:revenue|expenditure|other)\):.*?\(([+-][\d.]+)% of adjusted\)\. We said (\w+); the reviewer said (\w+)", text)
+            m = self.MUNI.search(text)
+            name, mtype = (m.group(1), m.group(2)) if m else ("", "local")
             rnd = self._rng(text, adapter)
-            res = []
-            for l in lines:
-                v, why = rules.written(l)
-                sign = "over" if (l["variance"] or 0) > 0 else "under"
-                key = f"{l['item_code']}|{sign}"
-                if key in table:
-                    v, why = table[key], "learned"
-                for code, verdict, thr in mem_rules:
-                    if code == l["item_code"] and sign == "over" and (not thr or (l["variance_pct_of_adjusted"] or 0) > float(thr)):
-                        v, why = verdict, "memory rule"
-                for code, pct, said, rev in mem_notes:
-                    if code == l["item_code"] and (float(pct) > 0) == (sign == "over") and said == v:
-                        v, why = rev, "memory note"
+            if "This institution's reviewers apply the following" in text:      # oracle memory: the true rules, applied as given
+                ex = self.ORACLE.search(text)
+                exc = {"id": "oracle", "item_code": ex.group(1), "kind": "clear" if ex.group(2) == "always clear" else "escalate"} if ex else None
+                res = [{"item_code": l["item_code"], "verdict": l["verdict"], "rule": "oracle"} for l in rules.label_case(lines, mtype, exc)]
+            else:
+                type_rules = self.TYPE_RULE.findall(text)
+                muni_rules = self.MUNI_RULE.findall(text)
+                past = self.PAST.findall(text)
+                res = []
+                for l in lines:
+                    v, why = rules.written(l)
+                    sign = "over" if (l["variance"] or 0) > 0 else "under"
+                    pct = abs(l["variance_pct_of_adjusted"] or 0.0)
+                    if f"{l['item_code']}|{sign}" in table:
+                        v, why = table[f"{l['item_code']}|{sign}"], "learned"
+                    if f"{name}|{l['item_code']}" in table:
+                        v, why = table[f"{name}|{l['item_code']}"], "learned for this municipality"
+                    for code, verdict, side, thr in type_rules:
+                        if code == l["item_code"] and side == sign and (not thr or pct > float(thr)):
+                            v, why = verdict, "memory rule"
+                    near = [(abs(abs(float(p)) - pct), pv) for pn, code, p, pv in past
+                            if code == l["item_code"] and pn != name and (float(p) > 0) == (sign == "over")]
+                    if near and min(near)[0] <= 5.0:
+                        v, why = min(near)[1], "past line"
+                    for rn, code, verdict in muni_rules:
+                        if rn == name and code == l["item_code"]:
+                            v, why = verdict, "memory rule for this municipality"
+                    for pn, code, p, pv in past:
+                        if pn == name and code == l["item_code"] and (float(p) > 0) == (sign == "over"):
+                            v, why = pv, "past line of this municipality"
+                    res.append({"item_code": l["item_code"], "verdict": v, "rule": why})
+            for r in res:
                 if rnd.random() < self.slip:
-                    v = "clear" if v == "escalate" else "escalate"
-                res.append({"item_code": l["item_code"], "verdict": v, "rule": why})
+                    r["verdict"] = "clear" if r["verdict"] == "escalate" else "escalate"
             txt = json.dumps({"lines": res, "confidence": round(0.5 + 0.5 * rnd.random(), 2)})
-            out.append({"text": txt, "input_tokens": len(text) // 4, "output_tokens": len(txt) // 4,
-                        "latency_s": time.time() - t0, "gpu_s": 0.0, "usd": 0.0})
+            n_out = len(txt) // 4
+            out.append({"text": txt, "input_tokens": n_in, "output_tokens": n_out,
+                        "latency_s": round(0.001 * n_out, 4), "gpu_s": 0.0, "usd": self._usd(n_in, n_out)})
         return out
 
-    def _distil(self, notes):
-        over = [n for n in notes if (n["variance"] or 0) > 0]
-        if not over:
-            return {"text": "NONE", "input_tokens": 0, "output_tokens": 1, "latency_s": 0, "gpu_s": 0, "usd": 0}
+    def _distil(self, meta):
+        dev = meta["deviations"]
         votes = {}
-        for n in over:
-            votes[n["reviewer_verdict"]] = votes.get(n["reviewer_verdict"], 0) + 1
-        v = max(votes, key=votes.get)
-        esc = [n["pct"] for n in over if n["reviewer_verdict"] == "escalate" and n["pct"] is not None]
-        thr = f" by more than {max(0.0, min(esc) - 0.5):.1f}%" if v == "escalate" and esc else ""
-        n0 = notes[0]
-        txt = f"For {n0['item_label']} ({n0['item_code']}) lines: {v} when over budget{thr}; otherwise follow the written rules."
-        return {"text": txt, "input_tokens": 0, "output_tokens": len(txt) // 4, "latency_s": 0, "gpu_s": 0, "usd": 0}
+        for l in dev:
+            k = ("over" if (l["variance"] or 0) > 0 else "under", l["reviewer_verdict"])
+            votes[k] = votes.get(k, 0) + 1
+        (side, v), k = max(sorted(votes.items()), key=lambda kv: kv[1])
+        if meta["about"] == "muni":
+            if k < 2:
+                return "NONE"
+            return (f"SCOPE: {meta['code']}; MUNICIPALITY: {meta['municipality']}; TYPE: any\n"
+                    f"RULE: For {meta['municipality']}: on {meta['label']} ({meta['code']}) lines, always {v}.")
+        if k < 3:
+            return "NONE"
+        pcts = [abs(l["variance_pct_of_adjusted"]) for l in dev if l["reviewer_verdict"] == v and l["variance_pct_of_adjusted"] is not None
+                and ((l["variance"] or 0) > 0) == (side == "over")]
+        thr = f" by more than {max(0.0, min(pcts) - 0.5):.1f}%" if v == "escalate" and pcts else ""
+        return (f"SCOPE: {meta['code']}; MUNICIPALITY: any; TYPE: any\n"
+                f"RULE: On {meta['label']} ({meta['code']}) lines, {v} when {side} budget{thr}; otherwise follow the written rules.")
 
     def train(self, examples, init_adapter, name, seed):
         table = json.loads((self.dir / f"{init_adapter}.json").read_text()) if init_adapter else {}
-        counts = {}
+        counts, n_tok = {}, 0
         for ex in examples:
-            lines = parse_table(ex["messages"][-1]["content"])
+            text = ex["messages"][-1]["content"]
+            n_tok += (len(text) + len(ex["target"])) // 4
+            lines = parse_table(text)
+            m = self.MUNI.search(text)
+            muni = m.group(1) if m else ""
             tgt = {x["item_code"]: x["verdict"] for x in json.loads(ex["target"])["lines"]}
             for l in lines:
                 sign = "over" if (l["variance"] or 0) > 0 else "under"
-                key = f"{l['item_code']}|{sign}"
-                c = counts.setdefault(key, {"differs": 0, "n": 0, "verdict": {}})
-                c["n"] += 1
-                if tgt[l["item_code"]] != rules.written(l)[0]:
-                    c["differs"] += 1
-                    c["verdict"][tgt[l["item_code"]]] = c["verdict"].get(tgt[l["item_code"]], 0) + 1
-        for key, c in counts.items():
-            if c["n"] >= 5 and c["differs"] / c["n"] >= 0.6:
-                table[key] = max(c["verdict"], key=c["verdict"].get)
-        (self.dir / f"{name}.json").write_text(json.dumps(table))
-        return {"adapter": name, "steps": len(examples), "loss_first": 1.0, "loss_last": 0.5, "train_tokens": 0,
-                "overfit_check": {"passed": True, "note": "mock"}, "wall_s": 0.0, "usd": 0.0}
+                for key, need in ((f"{l['item_code']}|{sign}", 6), (f"{muni}|{l['item_code']}", 2)):
+                    c = counts.setdefault(key, {"differs": 0, "n": 0, "need": need, "verdict": {}})
+                    c["n"] += 1
+                    if tgt[l["item_code"]] != rules.written(l)[0]:
+                        c["differs"] += 1
+                        c["verdict"][tgt[l["item_code"]]] = c["verdict"].get(tgt[l["item_code"]], 0) + 1
+        for key in sorted(counts):
+            c = counts[key]
+            if c["n"] >= c["need"] and c["differs"] / c["n"] >= 0.6:
+                table[key] = max(sorted(c["verdict"]), key=c["verdict"].get)
+        (self.dir / f"{name}.json").write_text(json.dumps(table, sort_keys=True))
+        tokens = 2 * n_tok
+        return {"adapter": name, "steps": len(examples), "loss_first": 1.0, "loss_last": 0.5, "train_tokens": tokens,
+                "overfit_check": {"passed": True, "note": "mock"}, "wall_s": 0.0, "usd": tokens / 1e6 * self.prices["train_per_m"]}
 
 
 # ---------------------------------------------------------------- Modal (Gemma, Qwen)
@@ -149,6 +199,17 @@ class ModalBackend:
         self.train_fn = modal.Function.from_name(app_name, train)
         # trainer: warm keeps the base model loaded between trainings (A100-80GB only); see Trainer in mvw/modal_app.py
         self.warm = modal.Cls.from_name(app_name, "Trainer")(model_id=model_id) if trainer == "warm" else None
+
+    def has_adapter(self, name: str) -> bool:
+        """True when a finished adapter of this name is in the mvw-adapters volume. train_lora commits the volume
+        only after the adapter is saved, so a listed adapter_config.json means the training completed.
+        (Added for resume on 2026-12-14; not yet run against Modal.)"""
+        import modal
+        try:
+            files = modal.Volume.from_name("mvw-adapters").listdir(f"/{name}")
+        except Exception:   # no such directory: not trained yet
+            return False
+        return any(str(getattr(f, "path", f)).endswith("adapter_config.json") for f in files)
 
     def generate(self, convs, adapter=None, meta=None):
         out = []
@@ -229,6 +290,11 @@ class TinkerBackend:
                 msgs.append(e.unfinished_message)
         txt = "".join(m.content.text for m in msgs if isinstance(m.content, chat.Text))
         return txt if txt else self.renderer.tokenizer.decode(toks)
+
+    def has_adapter(self, name: str) -> bool:
+        """True when this adapter was trained and saved before (its Tinker paths are in adapters.json in the
+        run's folder, written only after both saves succeed). Added for resume on 2026-12-14."""
+        return name in self.paths
 
     def _sampler(self, adapter):
         if adapter not in self._samplers:
@@ -367,10 +433,21 @@ class APIBackend:
         return bool(os.environ.get(cls.KEY_ENV[provider]))
 
     def __init__(self, provider: str, model_id: str, prices: dict, max_tokens: int = 1500, workers: int = 16,
-                 thinking_budget: int | None = None, reasoning_effort: str | None = None):
+                 thinking_budget: int | None = None, reasoning_effort: str | None = None, cache_prefix: str | None = None):
         self.provider, self.model_id, self.family = provider, model_id, f"{provider}:{model_id}"
         self.prices, self.max_tokens, self.workers = prices, max_tokens, workers
         self.thinking_budget, self.reasoning_effort = thinking_budget, reasoning_effort
+        # v2.1 (2026-12-14, not yet run against the API): the unchanging start of every prompt, marked for
+        # Anthropic's prompt cache. Providers ignore a prefix shorter than their minimum cacheable length.
+        self.cache_prefix = cache_prefix
+
+    def _messages(self, conv):
+        """Anthropic messages for a conversation, with the shared prefix as its own cacheable block."""
+        p = self.cache_prefix
+        if not p or self.provider != "anthropic" or len(conv) != 2 or not conv[1]["content"].startswith(p):
+            return conv[1:]
+        return [{"role": "user", "content": [{"type": "text", "text": p, "cache_control": {"type": "ephemeral"}},
+                                             {"type": "text", "text": conv[1]["content"][len(p):]}]}]
 
     def _one(self, conv):
         import requests
@@ -383,17 +460,23 @@ class APIBackend:
                         "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01", "content-type": "application/json"},
                         # Current Claude models (Fable 5.x, Opus 5.x, Sonnet 5.x, Haiku 5.5) reject budget_tokens and
                         # non-default temperature with a 400: thinking is adaptive and its depth is set by effort.
-                        json=({"model": self.model_id, "max_tokens": 16000, "system": sys_msg, "messages": conv[1:],
+                        json=({"model": self.model_id, "max_tokens": 16000, "system": sys_msg, "messages": self._messages(conv),
                                "thinking": {"type": "adaptive"}, "output_config": {"effort": self.reasoning_effort}}
                               if self.reasoning_effort else
                               {"model": self.model_id, "max_tokens": self.max_tokens + self.thinking_budget, "system": sys_msg,
-                               "messages": conv[1:], "thinking": {"type": "enabled", "budget_tokens": self.thinking_budget}}
+                               "messages": self._messages(conv), "thinking": {"type": "enabled", "budget_tokens": self.thinking_budget}}
                               if self.thinking_budget else
                               {"model": self.model_id, "max_tokens": self.max_tokens, "system": sys_msg,
-                               "messages": conv[1:], "temperature": 0}))
+                               "messages": self._messages(conv), "temperature": 0}))
                     r.raise_for_status(); j = r.json()
                     txt = "".join(b.get("text", "") for b in j["content"] if b.get("type") == "text")
-                    i_t, o_t = j["usage"]["input_tokens"], j["usage"]["output_tokens"]
+                    u = j["usage"]
+                    c_w, c_r = u.get("cache_creation_input_tokens", 0) or 0, u.get("cache_read_input_tokens", 0) or 0
+                    i_t, o_t = u["input_tokens"] + c_w + c_r, u["output_tokens"]
+                    if c_w or c_r:   # assumed multipliers: cache writes at 1.25 times the input price, cache reads at 0.1 times
+                        usd = (u["input_tokens"] + 1.25 * c_w + 0.1 * c_r) / 1e6 * self.prices["input_per_m"] + o_t / 1e6 * self.prices["output_per_m"]
+                        return {"text": txt, "input_tokens": i_t, "output_tokens": o_t, "latency_s": time.time() - t0, "gpu_s": 0.0, "usd": usd,
+                                "cache_read_tokens": c_r, "cache_write_tokens": c_w}
                 elif self.provider == "openai":
                     r = requests.post("https://api.openai.com/v1/responses", timeout=300, headers={
                         "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
