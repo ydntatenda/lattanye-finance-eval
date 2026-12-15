@@ -1,6 +1,9 @@
 """The best harness every arm shares: the written rules, a calculator tool's output for every
-line (variance, percentages, line type), a fixed answer schema, and one parser that normalises
-every model's reply before scoring."""
+line (variance, percentages, line type, municipality type), a fixed answer schema, and one parser
+that normalises every model's reply before scoring.
+
+Version 2.1: the calculator also gives the municipality type (metro, local or district). The
+entity code itself is never shown."""
 from __future__ import annotations
 
 import json
@@ -9,6 +12,10 @@ import re
 from . import rules
 
 SYSTEM = "You are a careful municipal finance reviewer. Reply with only a JSON object."
+INTRO = "You are reviewing budget variances for Institution A, a group of South African municipalities."
+CALC = "A calculator has already worked out each line's variance and percentages and the municipality type; use its figures."
+MEMORY_HEAD = "Notes from this institution's reviewers on earlier cases (they may override or add to the written rules):"
+HEAD = "item_code|item_label|line_type|municipality_type|original_budget|adjusted_budget|audited_actual|variance|variance_pct_of_adjusted|adjustment_pct_of_original"
 
 
 def fmt(x, pct=False):
@@ -17,39 +24,41 @@ def fmt(x, pct=False):
     return f"{x:.1f}%" if pct else f"{x:.2f}"
 
 
-def table(lines: list[dict], thousands: bool = False) -> str:
-    head = "item_code|item_label|line_type|original_budget|adjusted_budget|audited_actual|variance|variance_pct_of_adjusted|adjustment_pct_of_original"
-    rows = [head]
+def table(lines: list[dict]) -> str:
+    rows = [HEAD]
     for l in lines:
-        money = (lambda v: "" if v is None else f"{v:,.2f}") if thousands else fmt
-        rows.append("|".join([l["item_code"], l["item_label"], l["line_type"], money(l["original_budget"]),
-                              money(l["adjusted_budget"]), money(l["audited_actual"]), money(l["variance"]),
+        rows.append("|".join([l["item_code"], l["item_label"], l["line_type"], l["municipality_type"], fmt(l["original_budget"]),
+                              fmt(l["adjusted_budget"]), fmt(l["audited_actual"]), fmt(l["variance"]),
                               fmt(l["variance_pct_of_adjusted"], True), fmt(l["adjustment_pct_of_original"], True)]))
     return "\n".join(rows)
 
 
-def prompt(case: dict, memory_block: str = "", thousands: bool = False) -> list[dict]:
-    inst = {"A": "Institution A", "B": "Institution B"}[case["institution"]]
-    parts = [f"You are reviewing budget variances for {inst}, a group of South African municipalities.",
-             rules.WRITTEN_RULES_TEXT,
-             "A calculator has already worked out each line's variance and percentages; use its figures."]
+def prefix() -> str:
+    """The part of every prompt that never changes (a rented model can cache it)."""
+    return "\n\n".join([INTRO, rules.WRITTEN_RULES_TEXT, CALC])
+
+
+def prompt(case: dict, memory_block: str = "") -> list[dict]:
+    parts = [prefix()]
     if memory_block:
-        parts.append("Notes from this institution's reviewers on earlier cases (they may override or add to the written rules):\n" + memory_block)
-    parts += [f"Municipality: {case['municipality']}\nFinancial year ending: {case['financial_year_end']}",
-              "Lines:\n" + table(case["lines"], thousands),
+        parts.append(MEMORY_HEAD + "\n" + memory_block)
+    parts += [f"Municipality: {case['municipality']}\nMunicipality type: {case['municipality_type']}\nFinancial year ending: {case['financial_year_end']}",
+              "Lines:\n" + table(case["lines"]),
               'Reply with only a JSON object: {"lines": [{"item_code": "...", "verdict": "escalate" or "clear", "rule": "short reason"}, ...], '
               '"confidence": a number from 0 to 1 for the whole answer}. Include every line, in the order given.']
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "\n\n".join(parts)}]
 
 
 def target(case: dict, verdicts: dict[str, str], reasons: dict[str, str] | None = None) -> str:
-    """Training target in the answer schema. Reasons are the rule id for written-rule lines and
-    'reviewer practice' where the reviewer's verdict differs from the written rules."""
+    """Training target in the answer schema. The `rule` field carries the reviewer's reason where the
+    reviewer gave one (stated mode), so the weights get what the memory gets. Elsewhere it is the
+    written rule's id, or 'reviewer practice' where the verdict departs from the written rules."""
     out = []
     for l in case["lines"]:
         v = verdicts[l["item_code"]]
         wv, wr = rules.written(l)
-        out.append({"item_code": l["item_code"], "verdict": v, "rule": wr if v == wv else "reviewer practice"})
+        why = (reasons or {}).get(l["item_code"]) or (wr if v == wv else "reviewer practice")
+        out.append({"item_code": l["item_code"], "verdict": v, "rule": why})
     return json.dumps({"lines": out, "confidence": 0.9})
 
 

@@ -1,165 +1,7922 @@
 {
- "config": {
-  "seed": 20261214,
-  "salt": "mvw-inst-v1",
-  "inst_b_share": 0.3,
-  "lines_per_case": 8,
-  "cases_per_round": 300,
-  "train_rounds": 6,
-  "heldout_rounds": 2,
-  "inst_b_cases": 600,
-  "hidden_include_p": 0.6,
-  "heldout_year": 2024
+ "seed0": {
+  "config": {
+   "version": "2.1",
+   "salt": "mvw-inst-v1",
+   "inst_b_share": 0.3,
+   "lines_per_case": 10,
+   "rounds": 6,
+   "cases_per_round": 50,
+   "heldout_year": 2024,
+   "noise": 0.1,
+   "heldout_max_hidden": 3,
+   "k4_per_dose": 15,
+   "k4_doses": [
+    0,
+    1,
+    2,
+    4
+   ],
+   "changed_rule_exposures": {
+    "before_band": 4,
+    "before_other": 4,
+    "after": 8,
+    "after_band_confirmations": 4
+   }
+  },
+  "seed": 0,
+  "k3": {
+   "K3x": {
+    "w_pct": 1.4,
+    "w_size": 0.7,
+    "w_adj": 1.2,
+    "w_budget": -0.8,
+    "w_pct_x_adj": 1.5,
+    "mtype": {
+     "district": 0.7,
+     "local": 0.0,
+     "metro": -0.6
+    },
+    "line": {
+     "3500": -0.6,
+     "4000": 0.3,
+     "4200": 0.6,
+     "4300": 0.6
+    },
+    "upper": 1.6,
+    "lower": 1.6
+   },
+   "K3r": {
+    "w_pct": 1.6,
+    "w_size": 0.9,
+    "w_adj": 1.2,
+    "w_budget": -0.7,
+    "w_pct_x_adj": 1.5,
+    "mtype": {
+     "district": -0.6,
+     "local": 0.3,
+     "metro": 0.0
+    },
+    "line": {
+     "0600": 0.6,
+     "1100": -0.3,
+     "2300": 0.5
+    },
+    "upper": 1.4,
+    "lower": 1.4
+   }
+  },
+  "k3_min_adverse": 100000.0,
+  "rules": [
+   {
+    "id": "K1a",
+    "kind": "K1",
+    "scope": [
+     "3600"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "text": "Depreciation (3600): never escalate an overspend."
+   },
+   {
+    "id": "K1b",
+    "kind": "K1",
+    "scope": [
+     "3100"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "changes_at_round": 4,
+    "text": "Employee related costs (3100): escalate when over the adjusted budget by more than 3% and by at least R500,000. (Until round 3 the bar was more than 1% and at least R250,000.)"
+   },
+   {
+    "id": "K1c",
+    "kind": "K1",
+    "scope": [
+     "2200"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Operational transfers and subsidies (2200): escalate any shortfall of R1,000,000 or more, whatever the percentage."
+   },
+   {
+    "id": "K1d",
+    "kind": "K1",
+    "scope": [
+     "3200"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "text": "Remuneration of councillors (3200): escalate any overspend of R100,000 or more."
+   },
+   {
+    "id": "K1e",
+    "kind": "K1",
+    "scope": [
+     "1800"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "text": "Property rates (1800): escalate a shortfall of more than 3% and at least R250,000."
+   },
+   {
+    "id": "K1f",
+    "kind": "K1",
+    "scope": [
+     "2000"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Fines, penalties and forfeits (2000): never escalate a shortfall."
+   },
+   {
+    "id": "K2a",
+    "kind": "K2",
+    "scope": [
+     "3900",
+     "4100"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "context": "adjustment",
+    "text": "Transfers and subsidies paid (3900) and operational cost (4100): where the adjusted budget was raised 10% or more above the original, escalate any overspend of R100,000 or more."
+   },
+   {
+    "id": "K2b",
+    "kind": "K2",
+    "scope": [
+     "0700",
+     "1600"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "context": "adjustment",
+    "text": "Sale of goods and services (0700) and operational revenue (1600): where the adjusted budget was raised 5% or more above the original, escalate a shortfall of more than 2% and at least R100,000."
+   },
+   {
+    "id": "K2c",
+    "kind": "K2",
+    "scope": [
+     "3400",
+     "3800"
+    ],
+    "sibling": "3100",
+    "exposures": 32,
+    "context": "sibling",
+    "text": "Inventory consumed (3400) and contracted services (3800): escalate any overspend of R100,000 or more when employee related costs (3100) in the same statement are under their adjusted budget."
+   },
+   {
+    "id": "K2d",
+    "kind": "K2",
+    "scope": [
+     "1000"
+    ],
+    "sibling": "1100",
+    "exposures": 8,
+    "context": "sibling",
+    "text": "Interest earned from receivables (1000): clear any shortfall when interest earned from current and non-current assets (1100) in the same statement is above its adjusted budget."
+   },
+   {
+    "id": "K2e",
+    "kind": "K2",
+    "scope": [
+     "0400",
+     "0500"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "context": "municipality_type",
+    "text": "Water (0400) and waste water (0500) service charges: for district municipalities, clear every shortfall."
+   },
+   {
+    "id": "K2f",
+    "kind": "K2",
+    "scope": [
+     "1400"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "context": "municipality_type",
+    "text": "Rental from fixed assets (1400): for local municipalities, escalate a shortfall of more than 5% and at least R100,000."
+   },
+   {
+    "id": "K3x",
+    "kind": "K3",
+    "scope": [
+     "3500",
+     "4000",
+     "4200",
+     "4300"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "text": "Debt impairment (3500), irrecoverable debts written off (4000), disposal of assets (4200) and other losses (4300): a score over the line decides (see the score table)."
+   },
+   {
+    "id": "K3r",
+    "kind": "K3",
+    "scope": [
+     "0600",
+     "1100",
+     "2300"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Waste management charges (0600), interest earned from current and non-current assets (1100) and interest receivables (2300): a score over the line decides (see the score table)."
+   }
+  ],
+  "k4_line_types": [
+   "0300",
+   "0800",
+   "0900",
+   "1200",
+   "1300",
+   "1500",
+   "1700",
+   "1900",
+   "2100",
+   "2400",
+   "2500",
+   "2600",
+   "2700",
+   "3300",
+   "3700"
+  ],
+  "k4": {
+   "can_carry_four": 8,
+   "can_carry_two": 95,
+   "by_dose": {
+    "0": 15,
+    "1": 15,
+    "2": 15,
+    "3": 7,
+    "4": 8
+   },
+   "exceptions": 60
+  },
+  "k4_exceptions": {
+   "EKU": {
+    "id": "K4-EKU",
+    "entity": "EKU",
+    "municipality": "City of Ekurhuleni",
+    "municipality_type": "metro",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "EKU-2023",
+     "EKU-2021",
+     "EKU-2020",
+     "EKU-2022"
+    ],
+    "statements_changed": 5
+   },
+   "DC1": {
+    "id": "K4-DC1",
+    "entity": "DC1",
+    "municipality": "West Coast",
+    "municipality_type": "district",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "DC1-2021",
+     "DC1-2023",
+     "DC1-2022",
+     "DC1-2020"
+    ],
+    "statements_changed": 5
+   },
+   "LIM353": {
+    "id": "K4-LIM353",
+    "entity": "LIM353",
+    "municipality": "Molemole",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "LIM353-2020",
+     "LIM353-2023",
+     "LIM353-2022",
+     "LIM353-2021"
+    ],
+    "statements_changed": 5
+   },
+   "NC066": {
+    "id": "K4-NC066",
+    "entity": "NC066",
+    "municipality": "Karoo Hoogland",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NC066-2021",
+     "NC066-2020",
+     "NC066-2022",
+     "NC066-2023"
+    ],
+    "statements_changed": 5
+   },
+   "NW372": {
+    "id": "K4-NW372",
+    "entity": "NW372",
+    "municipality": "Madibeng",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NW372-2023",
+     "NW372-2022",
+     "NW372-2020",
+     "NW372-2021"
+    ],
+    "statements_changed": 5
+   },
+   "NC078": {
+    "id": "K4-NC078",
+    "entity": "NC078",
+    "municipality": "Siyancuma",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NC078-2021",
+     "NC078-2023",
+     "NC078-2022",
+     "NC078-2020"
+    ],
+    "statements_changed": 5
+   },
+   "DC15": {
+    "id": "K4-DC15",
+    "entity": "DC15",
+    "municipality": "O R Tambo",
+    "municipality_type": "district",
+    "item_code": "1900",
+    "item_label": "Surcharges and Taxes",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "DC15-2022",
+     "DC15-2021",
+     "DC15-2020",
+     "DC15-2023"
+    ],
+    "statements_changed": 5
+   },
+   "NW403": {
+    "id": "K4-NW403",
+    "entity": "NW403",
+    "municipality": "City of Matlosana",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NW403-2020",
+     "NW403-2021",
+     "NW403-2022",
+     "NW403-2023"
+    ],
+    "statements_changed": 5
+   },
+   "DC32": {
+    "id": "K4-DC32",
+    "entity": "DC32",
+    "municipality": "Ehlanzeni",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 3,
+    "exposure_statements": [
+     "DC32-2020",
+     "DC32-2022",
+     "DC32-2023"
+    ],
+    "statements_changed": 4
+   },
+   "KZN223": {
+    "id": "K4-KZN223",
+    "entity": "KZN223",
+    "municipality": "Mpofana",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "KZN223-2020",
+     "KZN223-2022",
+     "KZN223-2023"
+    ],
+    "statements_changed": 4
+   },
+   "MP311": {
+    "id": "K4-MP311",
+    "entity": "MP311",
+    "municipality": "Victor Khanye",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "MP311-2021",
+     "MP311-2020",
+     "MP311-2023"
+    ],
+    "statements_changed": 4
+   },
+   "WC013": {
+    "id": "K4-WC013",
+    "entity": "WC013",
+    "municipality": "Bergrivier",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "escalate",
+    "dose": 3,
+    "exposure_statements": [
+     "WC013-2020",
+     "WC013-2021",
+     "WC013-2022"
+    ],
+    "statements_changed": 4
+   },
+   "KZN238": {
+    "id": "K4-KZN238",
+    "entity": "KZN238",
+    "municipality": "Alfred Duma",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 3,
+    "exposure_statements": [
+     "KZN238-2022",
+     "KZN238-2020",
+     "KZN238-2021"
+    ],
+    "statements_changed": 4
+   },
+   "WC053": {
+    "id": "K4-WC053",
+    "entity": "WC053",
+    "municipality": "Beaufort West",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "WC053-2021",
+     "WC053-2020",
+     "WC053-2023"
+    ],
+    "statements_changed": 5
+   },
+   "EC121": {
+    "id": "K4-EC121",
+    "entity": "EC121",
+    "municipality": "Mbhashe",
+    "municipality_type": "local",
+    "item_code": "1900",
+    "item_label": "Surcharges and Taxes",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "EC121-2023",
+     "EC121-2020",
+     "EC121-2022"
+    ],
+    "statements_changed": 4
+   },
+   "NC064": {
+    "id": "K4-NC064",
+    "entity": "NC064",
+    "municipality": "Kamiesberg",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "NC064-2023",
+     "NC064-2020"
+    ],
+    "statements_changed": 3
+   },
+   "LIM355": {
+    "id": "K4-LIM355",
+    "entity": "LIM355",
+    "municipality": "Lepelle-Nkumpi",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "WC041": {
+    "id": "K4-WC041",
+    "entity": "WC041",
+    "municipality": "Kannaland",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "WC041-2022"
+    ],
+    "statements_changed": 4
+   },
+   "EC156": {
+    "id": "K4-EC156",
+    "entity": "EC156",
+    "municipality": "Kumkani Mhlontlo",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "EC156-2021",
+     "EC156-2022"
+    ],
+    "statements_changed": 3
+   },
+   "NC062": {
+    "id": "K4-NC062",
+    "entity": "NC062",
+    "municipality": "Nama Khoi",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "NC062-2023",
+     "NC062-2020"
+    ],
+    "statements_changed": 3
+   },
+   "MP325": {
+    "id": "K4-MP325",
+    "entity": "MP325",
+    "municipality": "Bushbuckridge",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "MP325-2023",
+     "MP325-2020"
+    ],
+    "statements_changed": 4
+   },
+   "MP326": {
+    "id": "K4-MP326",
+    "entity": "MP326",
+    "municipality": "City of Mbombela",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "MP326-2021"
+    ],
+    "statements_changed": 3
+   },
+   "LIM366": {
+    "id": "K4-LIM366",
+    "entity": "LIM366",
+    "municipality": "Bela Bela",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "LIM366-2022"
+    ],
+    "statements_changed": 3
+   },
+   "EC105": {
+    "id": "K4-EC105",
+    "entity": "EC105",
+    "municipality": "Ndlambe",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "EC105-2023"
+    ],
+    "statements_changed": 3
+   },
+   "NC085": {
+    "id": "K4-NC085",
+    "entity": "NC085",
+    "municipality": "Tsantsabane",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "NC085-2020",
+     "NC085-2021"
+    ],
+    "statements_changed": 4
+   },
+   "LIM472": {
+    "id": "K4-LIM472",
+    "entity": "LIM472",
+    "municipality": "Elias Motsoaledi",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "LIM472-2023",
+     "LIM472-2020"
+    ],
+    "statements_changed": 3
+   },
+   "NW374": {
+    "id": "K4-NW374",
+    "entity": "NW374",
+    "municipality": "Kgetlengrivier",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "NW374-2021"
+    ],
+    "statements_changed": 3
+   },
+   "EC122": {
+    "id": "K4-EC122",
+    "entity": "EC122",
+    "municipality": "Mnquma",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "EC109": {
+    "id": "K4-EC109",
+    "entity": "EC109",
+    "municipality": "Kou-Kamma",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "EC141": {
+    "id": "K4-EC141",
+    "entity": "EC141",
+    "municipality": "Elundini",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "EC141-2023"
+    ],
+    "statements_changed": 4
+   },
+   "WC031": {
+    "id": "K4-WC031",
+    "entity": "WC031",
+    "municipality": "Theewaterskloof",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "WC031-2020"
+    ],
+    "statements_changed": 3
+   },
+   "EC157": {
+    "id": "K4-EC157",
+    "entity": "EC157",
+    "municipality": "King Sabata Dalindyebo",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "WC023": {
+    "id": "K4-WC023",
+    "entity": "WC023",
+    "municipality": "Drakenstein",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "WC023-2020",
+     "WC023-2023"
+    ],
+    "statements_changed": 4
+   },
+   "NC076": {
+    "id": "K4-NC076",
+    "entity": "NC076",
+    "municipality": "Thembelihle",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "NC076-2020",
+     "NC076-2022"
+    ],
+    "statements_changed": 4
+   },
+   "KZN276": {
+    "id": "K4-KZN276",
+    "entity": "KZN276",
+    "municipality": "Hlabisa Big Five",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "KZN276-2021"
+    ],
+    "statements_changed": 3
+   },
+   "EC104": {
+    "id": "K4-EC104",
+    "entity": "EC104",
+    "municipality": "Makana",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "EC104-2020"
+    ],
+    "statements_changed": 4
+   },
+   "KZN222": {
+    "id": "K4-KZN222",
+    "entity": "KZN222",
+    "municipality": "uMngeni",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "KZN222-2021"
+    ],
+    "statements_changed": 4
+   },
+   "WC026": {
+    "id": "K4-WC026",
+    "entity": "WC026",
+    "municipality": "Langeberg",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "WC026-2022",
+     "WC026-2023"
+    ],
+    "statements_changed": 3
+   },
+   "EC101": {
+    "id": "K4-EC101",
+    "entity": "EC101",
+    "municipality": "Dr Beyers Naude",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "DC4": {
+    "id": "K4-DC4",
+    "entity": "DC4",
+    "municipality": "Garden Route",
+    "municipality_type": "district",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "EC126": {
+    "id": "K4-EC126",
+    "entity": "EC126",
+    "municipality": "Ngqushwa",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "EC126-2020",
+     "EC126-2022"
+    ],
+    "statements_changed": 3
+   },
+   "EC441": {
+    "id": "K4-EC441",
+    "entity": "EC441",
+    "municipality": "Matatiele",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "EC441-2020"
+    ],
+    "statements_changed": 5
+   },
+   "NC061": {
+    "id": "K4-NC061",
+    "entity": "NC061",
+    "municipality": "Richtersveld",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "DC8": {
+    "id": "K4-DC8",
+    "entity": "DC8",
+    "municipality": "Z F Mgcawu",
+    "municipality_type": "district",
+    "item_code": "2600",
+    "item_label": "Gains on Disposal of Fixed and Intangible Assets",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "DC8-2021"
+    ],
+    "statements_changed": 4
+   },
+   "WC043": {
+    "id": "K4-WC043",
+    "entity": "WC043",
+    "municipality": "Mossel Bay",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "WC043-2020"
+    ],
+    "statements_changed": 4
+   },
+   "KZN225": {
+    "id": "K4-KZN225",
+    "entity": "KZN225",
+    "municipality": "Msunduzi",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "KZN225-2021",
+     "KZN225-2023"
+    ],
+    "statements_changed": 3
+   },
+   "NC452": {
+    "id": "K4-NC452",
+    "entity": "NC452",
+    "municipality": "Ga-Segonyana",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "JHB": {
+    "id": "K4-JHB",
+    "entity": "JHB",
+    "municipality": "City of Johannesburg",
+    "municipality_type": "metro",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "FS163": {
+    "id": "K4-FS163",
+    "entity": "FS163",
+    "municipality": "Mohokare",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "LIM361": {
+    "id": "K4-LIM361",
+    "entity": "LIM361",
+    "municipality": "Thabazimbi",
+    "municipality_type": "local",
+    "item_code": "2100",
+    "item_label": "Licences or permits",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "WC011": {
+    "id": "K4-WC011",
+    "entity": "WC011",
+    "municipality": "Matzikama",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "WC011-2021",
+     "WC011-2023"
+    ],
+    "statements_changed": 3
+   },
+   "WC051": {
+    "id": "K4-WC051",
+    "entity": "WC051",
+    "municipality": "Laingsburg",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "MP324": {
+    "id": "K4-MP324",
+    "entity": "MP324",
+    "municipality": "Nkomazi",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "GT421": {
+    "id": "K4-GT421",
+    "entity": "GT421",
+    "municipality": "Emfuleni",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "GT421-2022"
+    ],
+    "statements_changed": 5
+   },
+   "EC108": {
+    "id": "K4-EC108",
+    "entity": "EC108",
+    "municipality": "Kouga",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "EC108-2020",
+     "EC108-2022"
+    ],
+    "statements_changed": 5
+   },
+   "NC094": {
+    "id": "K4-NC094",
+    "entity": "NC094",
+    "municipality": "Phokwane",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "EC138": {
+    "id": "K4-EC138",
+    "entity": "EC138",
+    "municipality": "Sakhisizwe",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "EC138-2020"
+    ],
+    "statements_changed": 4
+   },
+   "LIM354": {
+    "id": "K4-LIM354",
+    "entity": "LIM354",
+    "municipality": "Polokwane",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "LIM354-2021",
+     "LIM354-2022"
+    ],
+    "statements_changed": 3
+   },
+   "KZN237": {
+    "id": "K4-KZN237",
+    "entity": "KZN237",
+    "municipality": "Inkosi Langalibalele",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "KZN237-2023",
+     "KZN237-2022"
+    ],
+    "statements_changed": 4
+   },
+   "LIM351": {
+    "id": "K4-LIM351",
+    "entity": "LIM351",
+    "municipality": "Blouberg",
+    "municipality_type": "local",
+    "item_code": "1300",
+    "item_label": "Rent on Land",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   }
+  },
+  "k4_controls_missing": [],
+  "statements": 709,
+  "municipalities": 197,
+  "reviewed_statements": 300,
+  "heldout_statements": 409,
+  "heldout_fy2024": 151,
+  "exposure_quotas": [
+   {
+    "rule": "K2c",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 35,
+    "supply": 57
+   },
+   {
+    "rule": "K2b",
+    "phase": null,
+    "band": null,
+    "n": 16,
+    "achieved": 16,
+    "shown": 17,
+    "supply": 45
+   },
+   {
+    "rule": "K2f",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 36,
+    "supply": 94
+   },
+   {
+    "rule": "K3x",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 36,
+    "supply": 94
+   },
+   {
+    "rule": "K2d",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 9,
+    "supply": 35
+   },
+   {
+    "rule": "K1e",
+    "phase": null,
+    "band": null,
+    "n": 16,
+    "achieved": 16,
+    "shown": 21,
+    "supply": 87
+   },
+   {
+    "rule": "K1a",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 34,
+    "supply": 177
+   },
+   {
+    "rule": "K1b",
+    "phase": "new",
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 8,
+    "supply": 62
+   },
+   {
+    "rule": "K2a",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 5,
+    "supply": 31
+   },
+   {
+    "rule": "K2e",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 31
+   },
+   {
+    "rule": "K1f",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 10,
+    "supply": 78
+   },
+   {
+    "rule": "K1b",
+    "phase": "old",
+    "band": true,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 43
+   },
+   {
+    "rule": "K1d",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 48
+   },
+   {
+    "rule": "K3r",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 9,
+    "supply": 118
+   },
+   {
+    "rule": "K1b",
+    "phase": "old",
+    "band": false,
+    "n": 4,
+    "achieved": 4,
+    "shown": 5,
+    "supply": 62
+   },
+   {
+    "rule": "K1c",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 9,
+    "supply": 169
+   }
+  ],
+  "counts": {
+   "stream": {
+    "cases": 300,
+    "lines": 2987,
+    "hidden_lines": 344,
+    "hidden_share": 0.1152,
+    "undesignated_hidden_lines": 0,
+    "flipped_lines": 333,
+    "changed_rule_band": {
+     "before_as_exposure": 4,
+     "after_as_confirmation": 11
+    }
+   },
+   "exposures": {
+    "K1a": {
+     "kind": "K1",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 2,
+     "by_round": [
+      6,
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     "controls_reviewed": 104
+    },
+    "K1b": {
+     "kind": "K1",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 1,
+     "by_round": [
+      3,
+      3,
+      2,
+      3,
+      2,
+      3
+     ],
+     "controls_reviewed": 222
+    },
+    "K1c": {
+     "kind": "K1",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 1,
+     "by_round": [
+      2,
+      1,
+      1,
+      1,
+      2,
+      1
+     ],
+     "controls_reviewed": 108
+    },
+    "K1d": {
+     "kind": "K1",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 0,
+     "by_round": [
+      0,
+      1,
+      1,
+      1,
+      0,
+      1
+     ],
+     "controls_reviewed": 131
+    },
+    "K1e": {
+     "kind": "K1",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 5,
+     "by_round": [
+      3,
+      3,
+      3,
+      3,
+      2,
+      2
+     ],
+     "controls_reviewed": 71
+    },
+    "K1f": {
+     "kind": "K1",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 2,
+     "by_round": [
+      2,
+      1,
+      1,
+      1,
+      1,
+      2
+     ],
+     "controls_reviewed": 76
+    },
+    "K2a": {
+     "kind": "K2",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 1,
+     "by_round": [
+      0,
+      0,
+      1,
+      1,
+      1,
+      1
+     ],
+     "controls_reviewed": 248
+    },
+    "K2b": {
+     "kind": "K2",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 1,
+     "by_round": [
+      3,
+      3,
+      4,
+      2,
+      2,
+      2
+     ],
+     "controls_reviewed": 265
+    },
+    "K2c": {
+     "kind": "K2",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 3,
+     "by_round": [
+      6,
+      5,
+      5,
+      6,
+      5,
+      5
+     ],
+     "controls_reviewed": 239
+    },
+    "K2d": {
+     "kind": "K2",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 1,
+     "by_round": [
+      1,
+      1,
+      1,
+      2,
+      2,
+      1
+     ],
+     "controls_reviewed": 77
+    },
+    "K2e": {
+     "kind": "K2",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 0,
+     "by_round": [
+      0,
+      1,
+      0,
+      0,
+      1,
+      2
+     ],
+     "controls_reviewed": 143
+    },
+    "K2f": {
+     "kind": "K2",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 4,
+     "by_round": [
+      5,
+      5,
+      5,
+      6,
+      6,
+      5
+     ],
+     "controls_reviewed": 93
+    },
+    "K3x": {
+     "kind": "K3",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 4,
+     "by_round": [
+      5,
+      5,
+      5,
+      6,
+      6,
+      5
+     ],
+     "controls_reviewed": 106
+    },
+    "K3r": {
+     "kind": "K3",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 1,
+     "by_round": [
+      2,
+      1,
+      2,
+      1,
+      1,
+      1
+     ],
+     "controls_reviewed": 316
+    }
+   },
+   "k4_exposures": {
+    "K4-EKU": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2,
+      1,
+      4
+     ]
+    },
+    "K4-DC1": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      1,
+      6,
+      4,
+      3
+     ]
+    },
+    "K4-LIM353": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      2,
+      1,
+      6,
+      3
+     ]
+    },
+    "K4-NC066": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2,
+      6,
+      4
+     ]
+    },
+    "K4-NW372": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2,
+      1,
+      4
+     ]
+    },
+    "K4-NC078": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      5,
+      1,
+      3
+     ]
+    },
+    "K4-DC15": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      2,
+      6,
+      4,
+      3
+     ]
+    },
+    "K4-NW403": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2,
+      1,
+      4
+     ]
+    },
+    "K4-DC32": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      6,
+      4,
+      3
+     ]
+    },
+    "K4-KZN223": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      2,
+      1,
+      4
+     ]
+    },
+    "K4-MP311": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      2,
+      4,
+      3
+     ]
+    },
+    "K4-WC013": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2,
+      3
+     ]
+    },
+    "K4-KZN238": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      5,
+      3
+     ]
+    },
+    "K4-WC053": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      1,
+      4,
+      4
+     ]
+    },
+    "K4-EC121": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6,
+      4
+     ]
+    },
+    "K4-NC064": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      1,
+      4
+     ]
+    },
+    "K4-LIM355": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-WC041": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-EC156": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      2,
+      6
+     ]
+    },
+    "K4-NC062": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      2,
+      4
+     ]
+    },
+    "K4-MP325": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1
+     ]
+    },
+    "K4-MP326": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      5
+     ]
+    },
+    "K4-LIM366": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-EC105": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      2
+     ]
+    },
+    "K4-NC085": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1
+     ]
+    },
+    "K4-LIM472": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2
+     ]
+    },
+    "K4-NW374": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      5
+     ]
+    },
+    "K4-EC122": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC109": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC141": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-WC031": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-EC157": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-WC023": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2
+     ]
+    },
+    "K4-NC076": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      1,
+      4
+     ]
+    },
+    "K4-KZN276": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-EC104": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-KZN222": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      2
+     ]
+    },
+    "K4-WC026": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      1,
+      3
+     ]
+    },
+    "K4-EC101": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-DC4": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC126": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      2,
+      1
+     ]
+    },
+    "K4-EC441": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-NC061": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-DC8": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-WC043": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      2
+     ]
+    },
+    "K4-KZN225": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      1,
+      3
+     ]
+    },
+    "K4-NC452": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-JHB": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-FS163": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-LIM361": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-WC011": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1
+     ]
+    },
+    "K4-WC051": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-MP324": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-GT421": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      4
+     ]
+    },
+    "K4-EC108": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      2,
+      6
+     ]
+    },
+    "K4-NC094": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC138": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-LIM354": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6
+     ]
+    },
+    "K4-KZN237": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      2,
+      3
+     ]
+    },
+    "K4-LIM351": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    }
+   },
+   "heldout": {
+    "cases": 409,
+    "lines": 4089,
+    "hidden_lines": 1070,
+    "hidden_share": 0.2617,
+    "changed_rule_band_controls": 44
+   },
+   "heldout_by_rule": {
+    "K1a": {
+     "kind": "K1",
+     "hidden": 98,
+     "controls": 99,
+     "hidden_fy2024": 32,
+     "controls_fy2024": 36,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 98
+    },
+    "K1b": {
+     "kind": "K1",
+     "hidden": 40,
+     "controls": 280,
+     "hidden_fy2024": 11,
+     "controls_fy2024": 112,
+     "hidden_escalate": 40,
+     "statements_with_hidden": 40
+    },
+    "K1c": {
+     "kind": "K1",
+     "hidden": 104,
+     "controls": 86,
+     "hidden_fy2024": 36,
+     "controls_fy2024": 35,
+     "hidden_escalate": 104,
+     "statements_with_hidden": 104
+    },
+    "K1d": {
+     "kind": "K1",
+     "hidden": 39,
+     "controls": 149,
+     "hidden_fy2024": 17,
+     "controls_fy2024": 51,
+     "hidden_escalate": 39,
+     "statements_with_hidden": 39
+    },
+    "K1e": {
+     "kind": "K1",
+     "hidden": 46,
+     "controls": 94,
+     "hidden_fy2024": 14,
+     "controls_fy2024": 29,
+     "hidden_escalate": 46,
+     "statements_with_hidden": 46
+    },
+    "K1f": {
+     "kind": "K1",
+     "hidden": 46,
+     "controls": 95,
+     "hidden_fy2024": 11,
+     "controls_fy2024": 43,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 46
+    },
+    "K2a": {
+     "kind": "K2",
+     "hidden": 31,
+     "controls": 233,
+     "hidden_fy2024": 11,
+     "controls_fy2024": 82,
+     "hidden_escalate": 31,
+     "statements_with_hidden": 31
+    },
+    "K2b": {
+     "kind": "K2",
+     "hidden": 64,
+     "controls": 264,
+     "hidden_fy2024": 26,
+     "controls_fy2024": 94,
+     "hidden_escalate": 64,
+     "statements_with_hidden": 60
+    },
+    "K2c": {
+     "kind": "K2",
+     "hidden": 51,
+     "controls": 243,
+     "hidden_fy2024": 29,
+     "controls_fy2024": 97,
+     "hidden_escalate": 51,
+     "statements_with_hidden": 47
+    },
+    "K2d": {
+     "kind": "K2",
+     "hidden": 46,
+     "controls": 101,
+     "hidden_fy2024": 10,
+     "controls_fy2024": 33,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 46
+    },
+    "K2e": {
+     "kind": "K2",
+     "hidden": 29,
+     "controls": 155,
+     "hidden_fy2024": 12,
+     "controls_fy2024": 62,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 21
+    },
+    "K2f": {
+     "kind": "K2",
+     "hidden": 109,
+     "controls": 97,
+     "hidden_fy2024": 31,
+     "controls_fy2024": 34,
+     "hidden_escalate": 109,
+     "statements_with_hidden": 109
+    },
+    "K3x": {
+     "kind": "K3",
+     "hidden": 108,
+     "controls": 146,
+     "hidden_fy2024": 38,
+     "controls_fy2024": 69,
+     "hidden_escalate": 19,
+     "statements_with_hidden": 99
+    },
+    "K3r": {
+     "kind": "K3",
+     "hidden": 128,
+     "controls": 358,
+     "hidden_fy2024": 35,
+     "controls_fy2024": 133,
+     "hidden_escalate": 101,
+     "statements_with_hidden": 123
+    }
+   },
+   "heldout_by_kind": {
+    "K1": {
+     "hidden": 373,
+     "controls": 803,
+     "hidden_fy2024": 121
+    },
+    "K2": {
+     "hidden": 330,
+     "controls": 1093,
+     "hidden_fy2024": 119
+    },
+    "K3": {
+     "hidden": 236,
+     "controls": 504,
+     "hidden_fy2024": 73
+    },
+    "K2+K3": {
+     "hidden": 566,
+     "controls": 1597,
+     "hidden_fy2024": 192
+    },
+    "K4": {
+     "hidden": 131,
+     "controls": 131
+    }
+   },
+   "k4_heldout_by_dose": {
+    "0": {
+     "exceptions": 15,
+     "hidden": 52,
+     "controls": 52,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "1": {
+     "exceptions": 15,
+     "hidden": 41,
+     "controls": 41,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "2": {
+     "exceptions": 15,
+     "hidden": 22,
+     "controls": 22,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "3": {
+     "exceptions": 7,
+     "hidden": 8,
+     "controls": 8,
+     "with_hidden_and_control": 7,
+     "clean_exposures_as_assigned": 7
+    },
+    "4": {
+     "exceptions": 8,
+     "hidden": 8,
+     "controls": 8,
+     "with_hidden_and_control": 8,
+     "clean_exposures_as_assigned": 8
+    }
+   },
+   "k4_heldout": {
+    "K4-EKU": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC1": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM353": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC066": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW372": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC078": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC15": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW403": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC32": {
+     "dose": 3,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN223": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-MP311": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC013": {
+     "dose": 3,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN238": {
+     "dose": 3,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC053": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC121": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC064": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM355": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC041": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC156": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC062": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-MP325": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-MP326": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM366": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC105": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC085": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM472": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NW374": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC122": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC109": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC141": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC031": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC157": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC023": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC076": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN276": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC104": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN222": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC026": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC101": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC4": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 2
+    },
+    "K4-EC126": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC441": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC061": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 1
+    },
+    "K4-DC8": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC043": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN225": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC452": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-JHB": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-FS163": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-LIM361": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC011": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC051": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-MP324": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 1
+    },
+    "K4-GT421": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC108": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC094": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC138": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-LIM354": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN237": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM351": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    }
+   }
+  },
+  "checksums": {
+   "heldout": {
+    "cases.jsonl": "3ccad1bff805d4f5ba6e7f3e1a00da045c862d8938d22d64a5143c8ef9d1bcae"
+   },
+   "stream": {
+    "round_1.jsonl": "235139c898aaf22f78067eabb9b195fb99840efa2a92d3dd3a06fde186ec3b25",
+    "round_2.jsonl": "652077905b7236aeff7df3e6b7593ace8c1c28b2ff7fab15ec412b95d48f0d85",
+    "round_3.jsonl": "9fc4ed6ddcd6e04258dde8741c52266041d7d4a3d219d30fa20a35434f2ec02e",
+    "round_4.jsonl": "387380372e0730196bae59d7ac9cbb689d68dcd77dee507726f7dbce58f72269",
+    "round_5.jsonl": "ab095fa46c26608bcabb79a1c16a0fc482b19d16d7eff599716b51e38470b00b",
+    "round_6.jsonl": "7dcac20d45d890d3f4ad2702f59fa90507f50c7b8d60ca1b2305291a7fd7bdfd"
+   }
+  }
  },
- "statements": 900,
- "municipalities_A": 197,
- "municipalities_B": 58,
- "statements_A_early": 558,
- "statements_A_heldout_year": 151,
- "statements_B": 191,
- "counts": {
-  "round_1": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 530,
-   "hidden_items": 236,
-   "cases_with_hidden": 179,
-   "rules": {
-    "R2": 204,
-    "none": 1707,
-    "HA2": 55,
-    "R1": 158,
-    "HA1": 163,
-    "HA3": 102,
-    "R3": 11
+ "seed1": {
+  "config": {
+   "version": "2.1",
+   "salt": "mvw-inst-v1",
+   "inst_b_share": 0.3,
+   "lines_per_case": 10,
+   "rounds": 6,
+   "cases_per_round": 50,
+   "heldout_year": 2024,
+   "noise": 0.1,
+   "heldout_max_hidden": 3,
+   "k4_per_dose": 15,
+   "k4_doses": [
+    0,
+    1,
+    2,
+    4
+   ],
+   "changed_rule_exposures": {
+    "before_band": 4,
+    "before_other": 4,
+    "after": 8,
+    "after_band_confirmations": 4
    }
   },
-  "round_2": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 509,
-   "hidden_items": 246,
-   "cases_with_hidden": 179,
-   "rules": {
-    "none": 1720,
-    "HA1": 171,
-    "R1": 150,
-    "R2": 201,
-    "R3": 7,
-    "HA3": 101,
-    "HA2": 50
+  "seed": 1,
+  "k3": {
+   "K3x": {
+    "w_pct": 1.4,
+    "w_size": 0.7,
+    "w_adj": 1.2,
+    "w_budget": -0.8,
+    "w_pct_x_adj": 1.5,
+    "mtype": {
+     "district": 0.7,
+     "local": 0.0,
+     "metro": -0.6
+    },
+    "line": {
+     "3500": -0.6,
+     "4000": 0.3,
+     "4200": 0.6,
+     "4300": 0.6
+    },
+    "upper": 1.6,
+    "lower": 1.6
+   },
+   "K3r": {
+    "w_pct": 1.6,
+    "w_size": 0.9,
+    "w_adj": 1.2,
+    "w_budget": -0.7,
+    "w_pct_x_adj": 1.5,
+    "mtype": {
+     "district": -0.6,
+     "local": 0.3,
+     "metro": 0.0
+    },
+    "line": {
+     "0600": 0.6,
+     "1100": -0.3,
+     "2300": 0.5
+    },
+    "upper": 1.4,
+    "lower": 1.4
    }
   },
-  "round_3": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 506,
-   "hidden_items": 235,
-   "cases_with_hidden": 178,
-   "rules": {
-    "R2": 212,
-    "none": 1735,
-    "HA1": 159,
-    "R1": 135,
-    "HA3": 95,
-    "HA2": 58,
-    "R3": 6
+  "k3_min_adverse": 100000.0,
+  "rules": [
+   {
+    "id": "K1a",
+    "kind": "K1",
+    "scope": [
+     "3600"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "text": "Depreciation (3600): never escalate an overspend."
+   },
+   {
+    "id": "K1b",
+    "kind": "K1",
+    "scope": [
+     "3100"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "changes_at_round": 4,
+    "text": "Employee related costs (3100): escalate when over the adjusted budget by more than 3% and by at least R500,000. (Until round 3 the bar was more than 1% and at least R250,000.)"
+   },
+   {
+    "id": "K1c",
+    "kind": "K1",
+    "scope": [
+     "2200"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Operational transfers and subsidies (2200): escalate any shortfall of R1,000,000 or more, whatever the percentage."
+   },
+   {
+    "id": "K1d",
+    "kind": "K1",
+    "scope": [
+     "3200"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "text": "Remuneration of councillors (3200): escalate any overspend of R100,000 or more."
+   },
+   {
+    "id": "K1e",
+    "kind": "K1",
+    "scope": [
+     "1800"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "text": "Property rates (1800): escalate a shortfall of more than 3% and at least R250,000."
+   },
+   {
+    "id": "K1f",
+    "kind": "K1",
+    "scope": [
+     "2000"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Fines, penalties and forfeits (2000): never escalate a shortfall."
+   },
+   {
+    "id": "K2a",
+    "kind": "K2",
+    "scope": [
+     "3900",
+     "4100"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "context": "adjustment",
+    "text": "Transfers and subsidies paid (3900) and operational cost (4100): where the adjusted budget was raised 10% or more above the original, escalate any overspend of R100,000 or more."
+   },
+   {
+    "id": "K2b",
+    "kind": "K2",
+    "scope": [
+     "0700",
+     "1600"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "context": "adjustment",
+    "text": "Sale of goods and services (0700) and operational revenue (1600): where the adjusted budget was raised 5% or more above the original, escalate a shortfall of more than 2% and at least R100,000."
+   },
+   {
+    "id": "K2c",
+    "kind": "K2",
+    "scope": [
+     "3400",
+     "3800"
+    ],
+    "sibling": "3100",
+    "exposures": 32,
+    "context": "sibling",
+    "text": "Inventory consumed (3400) and contracted services (3800): escalate any overspend of R100,000 or more when employee related costs (3100) in the same statement are under their adjusted budget."
+   },
+   {
+    "id": "K2d",
+    "kind": "K2",
+    "scope": [
+     "1000"
+    ],
+    "sibling": "1100",
+    "exposures": 8,
+    "context": "sibling",
+    "text": "Interest earned from receivables (1000): clear any shortfall when interest earned from current and non-current assets (1100) in the same statement is above its adjusted budget."
+   },
+   {
+    "id": "K2e",
+    "kind": "K2",
+    "scope": [
+     "0400",
+     "0500"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "context": "municipality_type",
+    "text": "Water (0400) and waste water (0500) service charges: for district municipalities, clear every shortfall."
+   },
+   {
+    "id": "K2f",
+    "kind": "K2",
+    "scope": [
+     "1400"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "context": "municipality_type",
+    "text": "Rental from fixed assets (1400): for local municipalities, escalate a shortfall of more than 5% and at least R100,000."
+   },
+   {
+    "id": "K3x",
+    "kind": "K3",
+    "scope": [
+     "3500",
+     "4000",
+     "4200",
+     "4300"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "text": "Debt impairment (3500), irrecoverable debts written off (4000), disposal of assets (4200) and other losses (4300): a score over the line decides (see the score table)."
+   },
+   {
+    "id": "K3r",
+    "kind": "K3",
+    "scope": [
+     "0600",
+     "1100",
+     "2300"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Waste management charges (0600), interest earned from current and non-current assets (1100) and interest receivables (2300): a score over the line decides (see the score table)."
+   }
+  ],
+  "k4_line_types": [
+   "0300",
+   "0800",
+   "0900",
+   "1200",
+   "1300",
+   "1500",
+   "1700",
+   "1900",
+   "2100",
+   "2400",
+   "2500",
+   "2600",
+   "2700",
+   "3300",
+   "3700"
+  ],
+  "k4": {
+   "can_carry_four": 10,
+   "can_carry_two": 96,
+   "by_dose": {
+    "0": 15,
+    "1": 15,
+    "2": 15,
+    "3": 5,
+    "4": 10
+   },
+   "exceptions": 60
+  },
+  "k4_exceptions": {
+   "NC078": {
+    "id": "K4-NC078",
+    "entity": "NC078",
+    "municipality": "Siyancuma",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NC078-2020",
+     "NC078-2021",
+     "NC078-2023",
+     "NC078-2022"
+    ],
+    "statements_changed": 5
+   },
+   "EKU": {
+    "id": "K4-EKU",
+    "entity": "EKU",
+    "municipality": "City of Ekurhuleni",
+    "municipality_type": "metro",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "EKU-2023",
+     "EKU-2021",
+     "EKU-2022",
+     "EKU-2020"
+    ],
+    "statements_changed": 5
+   },
+   "NW372": {
+    "id": "K4-NW372",
+    "entity": "NW372",
+    "municipality": "Madibeng",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "NW372-2022",
+     "NW372-2020",
+     "NW372-2023",
+     "NW372-2021"
+    ],
+    "statements_changed": 5
+   },
+   "DC1": {
+    "id": "K4-DC1",
+    "entity": "DC1",
+    "municipality": "West Coast",
+    "municipality_type": "district",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "DC1-2020",
+     "DC1-2022",
+     "DC1-2023",
+     "DC1-2021"
+    ],
+    "statements_changed": 5
+   },
+   "NW403": {
+    "id": "K4-NW403",
+    "entity": "NW403",
+    "municipality": "City of Matlosana",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NW403-2021",
+     "NW403-2020",
+     "NW403-2023",
+     "NW403-2022"
+    ],
+    "statements_changed": 5
+   },
+   "DC15": {
+    "id": "K4-DC15",
+    "entity": "DC15",
+    "municipality": "O R Tambo",
+    "municipality_type": "district",
+    "item_code": "1900",
+    "item_label": "Surcharges and Taxes",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "DC15-2020",
+     "DC15-2023",
+     "DC15-2022",
+     "DC15-2021"
+    ],
+    "statements_changed": 5
+   },
+   "EC108": {
+    "id": "K4-EC108",
+    "entity": "EC108",
+    "municipality": "Kouga",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "EC108-2020",
+     "EC108-2021",
+     "EC108-2023",
+     "EC108-2022"
+    ],
+    "statements_changed": 5
+   },
+   "WC053": {
+    "id": "K4-WC053",
+    "entity": "WC053",
+    "municipality": "Beaufort West",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "WC053-2022",
+     "WC053-2021",
+     "WC053-2023",
+     "WC053-2020"
+    ],
+    "statements_changed": 5
+   },
+   "LIM353": {
+    "id": "K4-LIM353",
+    "entity": "LIM353",
+    "municipality": "Molemole",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "LIM353-2022",
+     "LIM353-2020",
+     "LIM353-2021",
+     "LIM353-2023"
+    ],
+    "statements_changed": 5
+   },
+   "GT421": {
+    "id": "K4-GT421",
+    "entity": "GT421",
+    "municipality": "Emfuleni",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "GT421-2021",
+     "GT421-2023",
+     "GT421-2022",
+     "GT421-2020"
+    ],
+    "statements_changed": 5
+   },
+   "LIM351": {
+    "id": "K4-LIM351",
+    "entity": "LIM351",
+    "municipality": "Blouberg",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "LIM351-2021",
+     "LIM351-2023",
+     "LIM351-2022"
+    ],
+    "statements_changed": 4
+   },
+   "EC131": {
+    "id": "K4-EC131",
+    "entity": "EC131",
+    "municipality": "Inxuba Yethemba",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "EC131-2021",
+     "EC131-2022",
+     "EC131-2020"
+    ],
+    "statements_changed": 4
+   },
+   "KZN238": {
+    "id": "K4-KZN238",
+    "entity": "KZN238",
+    "municipality": "Alfred Duma",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 3,
+    "exposure_statements": [
+     "KZN238-2020",
+     "KZN238-2021",
+     "KZN238-2022"
+    ],
+    "statements_changed": 4
+   },
+   "NC066": {
+    "id": "K4-NC066",
+    "entity": "NC066",
+    "municipality": "Karoo Hoogland",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "NC066-2023",
+     "NC066-2022",
+     "NC066-2021"
+    ],
+    "statements_changed": 5
+   },
+   "LIM334": {
+    "id": "K4-LIM334",
+    "entity": "LIM334",
+    "municipality": "Ba-Phalaborwa",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "LIM334-2022",
+     "LIM334-2021",
+     "LIM334-2023"
+    ],
+    "statements_changed": 4
+   },
+   "LIM472": {
+    "id": "K4-LIM472",
+    "entity": "LIM472",
+    "municipality": "Elias Motsoaledi",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "LIM472-2021",
+     "LIM472-2020"
+    ],
+    "statements_changed": 3
+   },
+   "NC094": {
+    "id": "K4-NC094",
+    "entity": "NC094",
+    "municipality": "Phokwane",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "NC071": {
+    "id": "K4-NC071",
+    "entity": "NC071",
+    "municipality": "Ubuntu",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "NC071-2023"
+    ],
+    "statements_changed": 3
+   },
+   "DC34": {
+    "id": "K4-DC34",
+    "entity": "DC34",
+    "municipality": "Vhembe",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "DC34-2021"
+    ],
+    "statements_changed": 3
+   },
+   "FS204": {
+    "id": "K4-FS204",
+    "entity": "FS204",
+    "municipality": "Metsimaholo",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "FS204-2020"
+    ],
+    "statements_changed": 3
+   },
+   "BUF": {
+    "id": "K4-BUF",
+    "entity": "BUF",
+    "municipality": "Buffalo City",
+    "municipality_type": "metro",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "BUF-2021"
+    ],
+    "statements_changed": 3
+   },
+   "WC051": {
+    "id": "K4-WC051",
+    "entity": "WC051",
+    "municipality": "Laingsburg",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "WC051-2020"
+    ],
+    "statements_changed": 3
+   },
+   "WC011": {
+    "id": "K4-WC011",
+    "entity": "WC011",
+    "municipality": "Matzikama",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "WC011-2023",
+     "WC011-2021"
+    ],
+    "statements_changed": 3
+   },
+   "WC045": {
+    "id": "K4-WC045",
+    "entity": "WC045",
+    "municipality": "Oudtshoorn",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "WC045-2020",
+     "WC045-2021"
+    ],
+    "statements_changed": 3
+   },
+   "DC8": {
+    "id": "K4-DC8",
+    "entity": "DC8",
+    "municipality": "Z F Mgcawu",
+    "municipality_type": "district",
+    "item_code": "2600",
+    "item_label": "Gains on Disposal of Fixed and Intangible Assets",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "NC062": {
+    "id": "K4-NC062",
+    "entity": "NC062",
+    "municipality": "Nama Khoi",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "NC062-2020",
+     "NC062-2023"
+    ],
+    "statements_changed": 3
+   },
+   "WC042": {
+    "id": "K4-WC042",
+    "entity": "WC042",
+    "municipality": "Hessequa",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "NC061": {
+    "id": "K4-NC061",
+    "entity": "NC061",
+    "municipality": "Richtersveld",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "EC109": {
+    "id": "K4-EC109",
+    "entity": "EC109",
+    "municipality": "Kou-Kamma",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "EC109-2023"
+    ],
+    "statements_changed": 3
+   },
+   "NC086": {
+    "id": "K4-NC086",
+    "entity": "NC086",
+    "municipality": "Kgatelopele",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "EC138": {
+    "id": "K4-EC138",
+    "entity": "EC138",
+    "municipality": "Sakhisizwe",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "EC138-2023",
+     "EC138-2020"
+    ],
+    "statements_changed": 4
+   },
+   "KZN237": {
+    "id": "K4-KZN237",
+    "entity": "KZN237",
+    "municipality": "Inkosi Langalibalele",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "KZN237-2022",
+     "KZN237-2023"
+    ],
+    "statements_changed": 4
+   },
+   "FS195": {
+    "id": "K4-FS195",
+    "entity": "FS195",
+    "municipality": "Phumelela",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "FS195-2023"
+    ],
+    "statements_changed": 4
+   },
+   "KZN222": {
+    "id": "K4-KZN222",
+    "entity": "KZN222",
+    "municipality": "uMngeni",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "KZN222-2022"
+    ],
+    "statements_changed": 4
+   },
+   "NW374": {
+    "id": "K4-NW374",
+    "entity": "NW374",
+    "municipality": "Kgetlengrivier",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "KZN286": {
+    "id": "K4-KZN286",
+    "entity": "KZN286",
+    "municipality": "Nkandla",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "KZN286-2021"
+    ],
+    "statements_changed": 4
+   },
+   "FS163": {
+    "id": "K4-FS163",
+    "entity": "FS163",
+    "municipality": "Mohokare",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "FS163-2020",
+     "FS163-2021"
+    ],
+    "statements_changed": 3
+   },
+   "EC157": {
+    "id": "K4-EC157",
+    "entity": "EC157",
+    "municipality": "King Sabata Dalindyebo",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "EC157-2020",
+     "EC157-2021"
+    ],
+    "statements_changed": 4
+   },
+   "DC48": {
+    "id": "K4-DC48",
+    "entity": "DC48",
+    "municipality": "West Rand",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "DC48-2022"
+    ],
+    "statements_changed": 4
+   },
+   "DC13": {
+    "id": "K4-DC13",
+    "entity": "DC13",
+    "municipality": "Chris Hani",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "DC13-2023"
+    ],
+    "statements_changed": 4
+   },
+   "KZN276": {
+    "id": "K4-KZN276",
+    "entity": "KZN276",
+    "municipality": "Hlabisa Big Five",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "KZN276-2020"
+    ],
+    "statements_changed": 3
+   },
+   "WC015": {
+    "id": "K4-WC015",
+    "entity": "WC015",
+    "municipality": "Swartland",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "NC076": {
+    "id": "K4-NC076",
+    "entity": "NC076",
+    "municipality": "Thembelihle",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "EC122": {
+    "id": "K4-EC122",
+    "entity": "EC122",
+    "municipality": "Mnquma",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "EC122-2021"
+    ],
+    "statements_changed": 3
+   },
+   "WC043": {
+    "id": "K4-WC043",
+    "entity": "WC043",
+    "municipality": "Mossel Bay",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "WC043-2023",
+     "WC043-2022"
+    ],
+    "statements_changed": 4
+   },
+   "NW396": {
+    "id": "K4-NW396",
+    "entity": "NW396",
+    "municipality": "Lekwa-Teemane",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "NW396-2022",
+     "NW396-2020"
+    ],
+    "statements_changed": 4
+   },
+   "DC4": {
+    "id": "K4-DC4",
+    "entity": "DC4",
+    "municipality": "Garden Route",
+    "municipality_type": "district",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "DC4-2023",
+     "DC4-2020"
+    ],
+    "statements_changed": 3
+   },
+   "WC041": {
+    "id": "K4-WC041",
+    "entity": "WC041",
+    "municipality": "Kannaland",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "LIM362": {
+    "id": "K4-LIM362",
+    "entity": "LIM362",
+    "municipality": "Lephalale",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "DC33": {
+    "id": "K4-DC33",
+    "entity": "DC33",
+    "municipality": "Mopani",
+    "municipality_type": "district",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "DC33-2023",
+     "DC33-2021"
+    ],
+    "statements_changed": 4
+   },
+   "LIM355": {
+    "id": "K4-LIM355",
+    "entity": "LIM355",
+    "municipality": "Lepelle-Nkumpi",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "MP326": {
+    "id": "K4-MP326",
+    "entity": "MP326",
+    "municipality": "City of Mbombela",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "EC126": {
+    "id": "K4-EC126",
+    "entity": "EC126",
+    "municipality": "Ngqushwa",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "EC126-2023",
+     "EC126-2020"
+    ],
+    "statements_changed": 3
+   },
+   "EC156": {
+    "id": "K4-EC156",
+    "entity": "EC156",
+    "municipality": "Kumkani Mhlontlo",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "EC156-2022",
+     "EC156-2021"
+    ],
+    "statements_changed": 3
+   },
+   "EC121": {
+    "id": "K4-EC121",
+    "entity": "EC121",
+    "municipality": "Mbhashe",
+    "municipality_type": "local",
+    "item_code": "1900",
+    "item_label": "Surcharges and Taxes",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "EC101": {
+    "id": "K4-EC101",
+    "entity": "EC101",
+    "municipality": "Dr Beyers Naude",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "EC101-2022"
+    ],
+    "statements_changed": 4
+   },
+   "NW404": {
+    "id": "K4-NW404",
+    "entity": "NW404",
+    "municipality": "Maquassi Hills",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "FS201": {
+    "id": "K4-FS201",
+    "entity": "FS201",
+    "municipality": "Moqhaka",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "FS201-2020",
+     "FS201-2021"
+    ],
+    "statements_changed": 4
+   },
+   "NC452": {
+    "id": "K4-NC452",
+    "entity": "NC452",
+    "municipality": "Ga-Segonyana",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "NW405": {
+    "id": "K4-NW405",
+    "entity": "NW405",
+    "municipality": "J B Marks",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "NW405-2020"
+    ],
+    "statements_changed": 4
    }
   },
-  "round_4": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 477,
-   "hidden_items": 228,
-   "cases_with_hidden": 182,
-   "rules": {
-    "none": 1758,
-    "HA1": 165,
-    "R1": 171,
-    "R2": 177,
-    "HA3": 84,
-    "HA2": 38,
-    "R3": 7
+  "k4_controls_missing": [
+   "K4-EC121"
+  ],
+  "statements": 709,
+  "municipalities": 197,
+  "reviewed_statements": 300,
+  "heldout_statements": 409,
+  "heldout_fy2024": 151,
+  "exposure_quotas": [
+   {
+    "rule": "K2c",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 36,
+    "supply": 56
+   },
+   {
+    "rule": "K2b",
+    "phase": null,
+    "band": null,
+    "n": 16,
+    "achieved": 16,
+    "shown": 17,
+    "supply": 46
+   },
+   {
+    "rule": "K2f",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 37,
+    "supply": 92
+   },
+   {
+    "rule": "K3x",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 39,
+    "supply": 95
+   },
+   {
+    "rule": "K2d",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 8,
+    "supply": 39
+   },
+   {
+    "rule": "K1a",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 40,
+    "supply": 173
+   },
+   {
+    "rule": "K1e",
+    "phase": null,
+    "band": null,
+    "n": 16,
+    "achieved": 16,
+    "shown": 19,
+    "supply": 95
+   },
+   {
+    "rule": "K1b",
+    "phase": "new",
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 8,
+    "supply": 61
+   },
+   {
+    "rule": "K2a",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 31
+   },
+   {
+    "rule": "K2e",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 6,
+    "supply": 31
+   },
+   {
+    "rule": "K1f",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 10,
+    "supply": 78
+   },
+   {
+    "rule": "K1b",
+    "phase": "old",
+    "band": true,
+    "n": 4,
+    "achieved": 4,
+    "shown": 5,
+    "supply": 46
+   },
+   {
+    "rule": "K1d",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 5,
+    "supply": 49
+   },
+   {
+    "rule": "K1b",
+    "phase": "old",
+    "band": false,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 61
+   },
+   {
+    "rule": "K3r",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 9,
+    "supply": 123
+   },
+   {
+    "rule": "K1c",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 9,
+    "supply": 177
+   }
+  ],
+  "counts": {
+   "stream": {
+    "cases": 300,
+    "lines": 2988,
+    "hidden_lines": 356,
+    "hidden_share": 0.1191,
+    "undesignated_hidden_lines": 0,
+    "flipped_lines": 314,
+    "changed_rule_band": {
+     "before_as_exposure": 4,
+     "after_as_confirmation": 13
+    }
+   },
+   "exposures": {
+    "K1a": {
+     "kind": "K1",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 8,
+     "by_round": [
+      5,
+      5,
+      6,
+      5,
+      6,
+      5
+     ],
+     "controls_reviewed": 100
+    },
+    "K1b": {
+     "kind": "K1",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 1,
+     "by_round": [
+      3,
+      2,
+      3,
+      2,
+      3,
+      3
+     ],
+     "controls_reviewed": 226
+    },
+    "K1c": {
+     "kind": "K1",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 1,
+     "by_round": [
+      1,
+      1,
+      2,
+      2,
+      1,
+      1
+     ],
+     "controls_reviewed": 94
+    },
+    "K1d": {
+     "kind": "K1",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 1,
+     "by_round": [
+      0,
+      1,
+      1,
+      1,
+      0,
+      1
+     ],
+     "controls_reviewed": 141
+    },
+    "K1e": {
+     "kind": "K1",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 3,
+     "by_round": [
+      3,
+      3,
+      3,
+      2,
+      2,
+      3
+     ],
+     "controls_reviewed": 68
+    },
+    "K1f": {
+     "kind": "K1",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 2,
+     "by_round": [
+      2,
+      2,
+      1,
+      1,
+      1,
+      1
+     ],
+     "controls_reviewed": 75
+    },
+    "K2a": {
+     "kind": "K2",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 0,
+     "by_round": [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1
+     ],
+     "controls_reviewed": 257
+    },
+    "K2b": {
+     "kind": "K2",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 1,
+     "by_round": [
+      3,
+      3,
+      3,
+      2,
+      3,
+      2
+     ],
+     "controls_reviewed": 273
+    },
+    "K2c": {
+     "kind": "K2",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 4,
+     "by_round": [
+      6,
+      5,
+      5,
+      5,
+      5,
+      6
+     ],
+     "controls_reviewed": 241
+    },
+    "K2d": {
+     "kind": "K2",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 0,
+     "by_round": [
+      2,
+      2,
+      1,
+      1,
+      1,
+      1
+     ],
+     "controls_reviewed": 84
+    },
+    "K2e": {
+     "kind": "K2",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 2,
+     "by_round": [
+      1,
+      1,
+      0,
+      1,
+      1,
+      0
+     ],
+     "controls_reviewed": 125
+    },
+    "K2f": {
+     "kind": "K2",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 5,
+     "by_round": [
+      5,
+      5,
+      6,
+      5,
+      6,
+      5
+     ],
+     "controls_reviewed": 101
+    },
+    "K3x": {
+     "kind": "K3",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 7,
+     "by_round": [
+      5,
+      6,
+      5,
+      5,
+      6,
+      5
+     ],
+     "controls_reviewed": 127
+    },
+    "K3r": {
+     "kind": "K3",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 1,
+     "by_round": [
+      1,
+      1,
+      2,
+      1,
+      2,
+      1
+     ],
+     "controls_reviewed": 324
+    }
+   },
+   "k4_exposures": {
+    "K4-NC078": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      4,
+      6,
+      2,
+      1
+     ]
+    },
+    "K4-EKU": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6,
+      2,
+      1
+     ]
+    },
+    "K4-NW372": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      4,
+      6,
+      2,
+      1
+     ]
+    },
+    "K4-DC1": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6,
+      2,
+      3
+     ]
+    },
+    "K4-NW403": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4,
+      2,
+      1
+     ]
+    },
+    "K4-DC15": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4,
+      2,
+      3
+     ]
+    },
+    "K4-EC108": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4,
+      6,
+      3
+     ]
+    },
+    "K4-WC053": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6,
+      2,
+      3
+     ]
+    },
+    "K4-LIM353": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      4,
+      6,
+      2,
+      1
+     ]
+    },
+    "K4-GT421": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      6,
+      2,
+      1,
+      3
+     ]
+    },
+    "K4-LIM351": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      4,
+      6,
+      1
+     ]
+    },
+    "K4-EC131": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4,
+      6
+     ]
+    },
+    "K4-KZN238": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4,
+      6
+     ]
+    },
+    "K4-NC066": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4,
+      2
+     ]
+    },
+    "K4-LIM334": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2,
+      3
+     ]
+    },
+    "K4-LIM472": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4
+     ]
+    },
+    "K4-NC094": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NC071": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-DC34": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-FS204": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      2
+     ]
+    },
+    "K4-BUF": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-WC051": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-WC011": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      4,
+      3
+     ]
+    },
+    "K4-WC045": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2
+     ]
+    },
+    "K4-DC8": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NC062": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2
+     ]
+    },
+    "K4-WC042": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NC061": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC109": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      5
+     ]
+    },
+    "K4-NC086": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC138": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6
+     ]
+    },
+    "K4-KZN237": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      4,
+      1
+     ]
+    },
+    "K4-FS195": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-KZN222": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-NW374": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-KZN286": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-FS163": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1
+     ]
+    },
+    "K4-EC157": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      4,
+      2
+     ]
+    },
+    "K4-DC48": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-DC13": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-KZN276": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      4
+     ]
+    },
+    "K4-WC015": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NC076": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC122": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-WC043": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      4,
+      6
+     ]
+    },
+    "K4-NW396": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1
+     ]
+    },
+    "K4-DC4": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      2,
+      1
+     ]
+    },
+    "K4-WC041": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-LIM362": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-DC33": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      4,
+      1
+     ]
+    },
+    "K4-LIM355": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-MP326": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC126": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      3
+     ]
+    },
+    "K4-EC156": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      6,
+      3
+     ]
+    },
+    "K4-EC121": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC101": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-NW404": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-FS201": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      4,
+      6
+     ]
+    },
+    "K4-NC452": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NW405": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      2
+     ]
+    }
+   },
+   "heldout": {
+    "cases": 409,
+    "lines": 4087,
+    "hidden_lines": 1055,
+    "hidden_share": 0.2581,
+    "changed_rule_band_controls": 36
+   },
+   "heldout_by_rule": {
+    "K1a": {
+     "kind": "K1",
+     "hidden": 101,
+     "controls": 94,
+     "hidden_fy2024": 34,
+     "controls_fy2024": 38,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 101
+    },
+    "K1b": {
+     "kind": "K1",
+     "hidden": 44,
+     "controls": 270,
+     "hidden_fy2024": 11,
+     "controls_fy2024": 109,
+     "hidden_escalate": 44,
+     "statements_with_hidden": 44
+    },
+    "K1c": {
+     "kind": "K1",
+     "hidden": 101,
+     "controls": 107,
+     "hidden_fy2024": 35,
+     "controls_fy2024": 36,
+     "hidden_escalate": 101,
+     "statements_with_hidden": 101
+    },
+    "K1d": {
+     "kind": "K1",
+     "hidden": 40,
+     "controls": 150,
+     "hidden_fy2024": 16,
+     "controls_fy2024": 62,
+     "hidden_escalate": 40,
+     "statements_with_hidden": 40
+    },
+    "K1e": {
+     "kind": "K1",
+     "hidden": 43,
+     "controls": 77,
+     "hidden_fy2024": 15,
+     "controls_fy2024": 25,
+     "hidden_escalate": 43,
+     "statements_with_hidden": 43
+    },
+    "K1f": {
+     "kind": "K1",
+     "hidden": 44,
+     "controls": 90,
+     "hidden_fy2024": 11,
+     "controls_fy2024": 29,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 44
+    },
+    "K2a": {
+     "kind": "K2",
+     "hidden": 35,
+     "controls": 274,
+     "hidden_fy2024": 14,
+     "controls_fy2024": 102,
+     "hidden_escalate": 35,
+     "statements_with_hidden": 35
+    },
+    "K2b": {
+     "kind": "K2",
+     "hidden": 62,
+     "controls": 282,
+     "hidden_fy2024": 28,
+     "controls_fy2024": 97,
+     "hidden_escalate": 62,
+     "statements_with_hidden": 57
+    },
+    "K2c": {
+     "kind": "K2",
+     "hidden": 54,
+     "controls": 248,
+     "hidden_fy2024": 28,
+     "controls_fy2024": 88,
+     "hidden_escalate": 54,
+     "statements_with_hidden": 51
+    },
+    "K2d": {
+     "kind": "K2",
+     "hidden": 38,
+     "controls": 90,
+     "hidden_fy2024": 10,
+     "controls_fy2024": 33,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 38
+    },
+    "K2e": {
+     "kind": "K2",
+     "hidden": 29,
+     "controls": 165,
+     "hidden_fy2024": 10,
+     "controls_fy2024": 55,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 21
+    },
+    "K2f": {
+     "kind": "K2",
+     "hidden": 105,
+     "controls": 115,
+     "hidden_fy2024": 28,
+     "controls_fy2024": 37,
+     "hidden_escalate": 105,
+     "statements_with_hidden": 105
+    },
+    "K3x": {
+     "kind": "K3",
+     "hidden": 107,
+     "controls": 173,
+     "hidden_fy2024": 39,
+     "controls_fy2024": 81,
+     "hidden_escalate": 13,
+     "statements_with_hidden": 98
+    },
+    "K3r": {
+     "kind": "K3",
+     "hidden": 125,
+     "controls": 350,
+     "hidden_fy2024": 36,
+     "controls_fy2024": 150,
+     "hidden_escalate": 99,
+     "statements_with_hidden": 119
+    }
+   },
+   "heldout_by_kind": {
+    "K1": {
+     "hidden": 373,
+     "controls": 788,
+     "hidden_fy2024": 122
+    },
+    "K2": {
+     "hidden": 323,
+     "controls": 1174,
+     "hidden_fy2024": 118
+    },
+    "K3": {
+     "hidden": 232,
+     "controls": 523,
+     "hidden_fy2024": 75
+    },
+    "K2+K3": {
+     "hidden": 555,
+     "controls": 1697,
+     "hidden_fy2024": 193
+    },
+    "K4": {
+     "hidden": 127,
+     "controls": 126
+    }
+   },
+   "k4_heldout_by_dose": {
+    "0": {
+     "exceptions": 15,
+     "hidden": 52,
+     "controls": 51,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "1": {
+     "exceptions": 15,
+     "hidden": 37,
+     "controls": 37,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "2": {
+     "exceptions": 15,
+     "hidden": 22,
+     "controls": 22,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "3": {
+     "exceptions": 5,
+     "hidden": 6,
+     "controls": 6,
+     "with_hidden_and_control": 5,
+     "clean_exposures_as_assigned": 5
+    },
+    "4": {
+     "exceptions": 10,
+     "hidden": 10,
+     "controls": 10,
+     "with_hidden_and_control": 10,
+     "clean_exposures_as_assigned": 10
+    }
+   },
+   "k4_heldout": {
+    "K4-NC078": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EKU": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW372": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC1": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW403": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC15": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC108": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC053": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM353": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-GT421": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM351": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC131": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN238": {
+     "dose": 3,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC066": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM334": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM472": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC094": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC071": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 2
+    },
+    "K4-DC34": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-FS204": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-BUF": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC051": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC011": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC045": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 2
+    },
+    "K4-DC8": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC062": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC042": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC061": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC109": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC086": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC138": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-KZN237": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-FS195": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN222": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW374": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN286": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-FS163": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC157": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC48": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC13": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN276": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC015": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC076": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC122": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC043": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW396": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC4": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 2
+    },
+    "K4-WC041": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM362": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC33": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM355": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-MP326": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC126": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC156": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC121": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC101": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW404": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-FS201": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC452": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NW405": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    }
    }
   },
-  "round_5": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 489,
-   "hidden_items": 232,
-   "cases_with_hidden": 182,
-   "rules": {
-    "R2": 212,
-    "none": 1739,
-    "R1": 145,
-    "HA3": 97,
-    "HA2": 29,
-    "HA1": 172,
-    "R3": 6
+  "checksums": {
+   "heldout": {
+    "cases.jsonl": "fbefab192e9d78515e4499152b046be53f46b14dda24cac665c0c25901833037"
+   },
+   "stream": {
+    "round_1.jsonl": "832f431a655c08cb37944ea6933ac6cdc86602fd96e35cea1c3d8ee79fac21c0",
+    "round_2.jsonl": "7f3209431c1f3f86d96624238de9c7c259a978623f06ad7e660f14192312107d",
+    "round_3.jsonl": "315dbeff26b21268930fbd51060b1607bfd5484f74b69960eb19e3e309838404",
+    "round_4.jsonl": "71c952d7dd214ecafbde4880674ea2fd3fa82149ba107f43fb34e5fd524d2e73",
+    "round_5.jsonl": "6992e2b5a78f68d98bf187968d5657945896814269d6d6e484f41c3a65893456",
+    "round_6.jsonl": "61c4b00600e5f1186500fbbeb2e106e5a48e7fc78474df0fd6332918c6a69759"
+   }
+  }
+ },
+ "seed2": {
+  "config": {
+   "version": "2.1",
+   "salt": "mvw-inst-v1",
+   "inst_b_share": 0.3,
+   "lines_per_case": 10,
+   "rounds": 6,
+   "cases_per_round": 50,
+   "heldout_year": 2024,
+   "noise": 0.1,
+   "heldout_max_hidden": 3,
+   "k4_per_dose": 15,
+   "k4_doses": [
+    0,
+    1,
+    2,
+    4
+   ],
+   "changed_rule_exposures": {
+    "before_band": 4,
+    "before_other": 4,
+    "after": 8,
+    "after_band_confirmations": 4
    }
   },
-  "round_6": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 450,
-   "hidden_items": 226,
-   "cases_with_hidden": 178,
-   "rules": {
-    "none": 1786,
-    "HA3": 92,
-    "HA1": 164,
-    "HA2": 33,
-    "R1": 136,
-    "R2": 183,
-    "R3": 6
+  "seed": 2,
+  "k3": {
+   "K3x": {
+    "w_pct": 1.4,
+    "w_size": 0.7,
+    "w_adj": 1.2,
+    "w_budget": -0.8,
+    "w_pct_x_adj": 1.5,
+    "mtype": {
+     "district": 0.7,
+     "local": 0.0,
+     "metro": -0.6
+    },
+    "line": {
+     "3500": -0.6,
+     "4000": 0.3,
+     "4200": 0.6,
+     "4300": 0.6
+    },
+    "upper": 1.6,
+    "lower": 1.6
+   },
+   "K3r": {
+    "w_pct": 1.6,
+    "w_size": 0.9,
+    "w_adj": 1.2,
+    "w_budget": -0.7,
+    "w_pct_x_adj": 1.5,
+    "mtype": {
+     "district": -0.6,
+     "local": 0.3,
+     "metro": 0.0
+    },
+    "line": {
+     "0600": 0.6,
+     "1100": -0.3,
+     "2300": 0.5
+    },
+    "upper": 1.4,
+    "lower": 1.4
    }
   },
-  "round_7": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 453,
-   "hidden_items": 275,
-   "cases_with_hidden": 191,
-   "rules": {
-    "none": 1750,
-    "HA3": 110,
-    "HA2": 34,
-    "HA1": 197,
-    "R2": 160,
-    "R3": 14,
-    "R1": 135
+  "k3_min_adverse": 100000.0,
+  "rules": [
+   {
+    "id": "K1a",
+    "kind": "K1",
+    "scope": [
+     "3600"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "text": "Depreciation (3600): never escalate an overspend."
+   },
+   {
+    "id": "K1b",
+    "kind": "K1",
+    "scope": [
+     "3100"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "changes_at_round": 4,
+    "text": "Employee related costs (3100): escalate when over the adjusted budget by more than 3% and by at least R500,000. (Until round 3 the bar was more than 1% and at least R250,000.)"
+   },
+   {
+    "id": "K1c",
+    "kind": "K1",
+    "scope": [
+     "2200"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Operational transfers and subsidies (2200): escalate any shortfall of R1,000,000 or more, whatever the percentage."
+   },
+   {
+    "id": "K1d",
+    "kind": "K1",
+    "scope": [
+     "3200"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "text": "Remuneration of councillors (3200): escalate any overspend of R100,000 or more."
+   },
+   {
+    "id": "K1e",
+    "kind": "K1",
+    "scope": [
+     "1800"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "text": "Property rates (1800): escalate a shortfall of more than 3% and at least R250,000."
+   },
+   {
+    "id": "K1f",
+    "kind": "K1",
+    "scope": [
+     "2000"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Fines, penalties and forfeits (2000): never escalate a shortfall."
+   },
+   {
+    "id": "K2a",
+    "kind": "K2",
+    "scope": [
+     "3900",
+     "4100"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "context": "adjustment",
+    "text": "Transfers and subsidies paid (3900) and operational cost (4100): where the adjusted budget was raised 10% or more above the original, escalate any overspend of R100,000 or more."
+   },
+   {
+    "id": "K2b",
+    "kind": "K2",
+    "scope": [
+     "0700",
+     "1600"
+    ],
+    "sibling": null,
+    "exposures": 16,
+    "context": "adjustment",
+    "text": "Sale of goods and services (0700) and operational revenue (1600): where the adjusted budget was raised 5% or more above the original, escalate a shortfall of more than 2% and at least R100,000."
+   },
+   {
+    "id": "K2c",
+    "kind": "K2",
+    "scope": [
+     "3400",
+     "3800"
+    ],
+    "sibling": "3100",
+    "exposures": 32,
+    "context": "sibling",
+    "text": "Inventory consumed (3400) and contracted services (3800): escalate any overspend of R100,000 or more when employee related costs (3100) in the same statement are under their adjusted budget."
+   },
+   {
+    "id": "K2d",
+    "kind": "K2",
+    "scope": [
+     "1000"
+    ],
+    "sibling": "1100",
+    "exposures": 8,
+    "context": "sibling",
+    "text": "Interest earned from receivables (1000): clear any shortfall when interest earned from current and non-current assets (1100) in the same statement is above its adjusted budget."
+   },
+   {
+    "id": "K2e",
+    "kind": "K2",
+    "scope": [
+     "0400",
+     "0500"
+    ],
+    "sibling": null,
+    "exposures": 4,
+    "context": "municipality_type",
+    "text": "Water (0400) and waste water (0500) service charges: for district municipalities, clear every shortfall."
+   },
+   {
+    "id": "K2f",
+    "kind": "K2",
+    "scope": [
+     "1400"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "context": "municipality_type",
+    "text": "Rental from fixed assets (1400): for local municipalities, escalate a shortfall of more than 5% and at least R100,000."
+   },
+   {
+    "id": "K3x",
+    "kind": "K3",
+    "scope": [
+     "3500",
+     "4000",
+     "4200",
+     "4300"
+    ],
+    "sibling": null,
+    "exposures": 32,
+    "text": "Debt impairment (3500), irrecoverable debts written off (4000), disposal of assets (4200) and other losses (4300): a score over the line decides (see the score table)."
+   },
+   {
+    "id": "K3r",
+    "kind": "K3",
+    "scope": [
+     "0600",
+     "1100",
+     "2300"
+    ],
+    "sibling": null,
+    "exposures": 8,
+    "text": "Waste management charges (0600), interest earned from current and non-current assets (1100) and interest receivables (2300): a score over the line decides (see the score table)."
+   }
+  ],
+  "k4_line_types": [
+   "0300",
+   "0800",
+   "0900",
+   "1200",
+   "1300",
+   "1500",
+   "1700",
+   "1900",
+   "2100",
+   "2400",
+   "2500",
+   "2600",
+   "2700",
+   "3300",
+   "3700"
+  ],
+  "k4": {
+   "can_carry_four": 10,
+   "can_carry_two": 94,
+   "by_dose": {
+    "0": 15,
+    "1": 15,
+    "2": 15,
+    "3": 5,
+    "4": 10
+   },
+   "exceptions": 60
+  },
+  "k4_exceptions": {
+   "LIM353": {
+    "id": "K4-LIM353",
+    "entity": "LIM353",
+    "municipality": "Molemole",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "LIM353-2020",
+     "LIM353-2021",
+     "LIM353-2023",
+     "LIM353-2022"
+    ],
+    "statements_changed": 5
+   },
+   "DC15": {
+    "id": "K4-DC15",
+    "entity": "DC15",
+    "municipality": "O R Tambo",
+    "municipality_type": "district",
+    "item_code": "1900",
+    "item_label": "Surcharges and Taxes",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "DC15-2023",
+     "DC15-2021",
+     "DC15-2020",
+     "DC15-2022"
+    ],
+    "statements_changed": 5
+   },
+   "NW372": {
+    "id": "K4-NW372",
+    "entity": "NW372",
+    "municipality": "Madibeng",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NW372-2020",
+     "NW372-2023",
+     "NW372-2022",
+     "NW372-2021"
+    ],
+    "statements_changed": 5
+   },
+   "GT421": {
+    "id": "K4-GT421",
+    "entity": "GT421",
+    "municipality": "Emfuleni",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "GT421-2020",
+     "GT421-2022",
+     "GT421-2023",
+     "GT421-2021"
+    ],
+    "statements_changed": 5
+   },
+   "EC135": {
+    "id": "K4-EC135",
+    "entity": "EC135",
+    "municipality": "Vuyisile Mini",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "EC135-2022",
+     "EC135-2020",
+     "EC135-2021",
+     "EC135-2023"
+    ],
+    "statements_changed": 5
+   },
+   "EC441": {
+    "id": "K4-EC441",
+    "entity": "EC441",
+    "municipality": "Matatiele",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "EC441-2023",
+     "EC441-2020",
+     "EC441-2021",
+     "EC441-2022"
+    ],
+    "statements_changed": 5
+   },
+   "NC066": {
+    "id": "K4-NC066",
+    "entity": "NC066",
+    "municipality": "Karoo Hoogland",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NC066-2020",
+     "NC066-2022",
+     "NC066-2021",
+     "NC066-2023"
+    ],
+    "statements_changed": 5
+   },
+   "DC1": {
+    "id": "K4-DC1",
+    "entity": "DC1",
+    "municipality": "West Coast",
+    "municipality_type": "district",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 4,
+    "exposure_statements": [
+     "DC1-2021",
+     "DC1-2023",
+     "DC1-2022",
+     "DC1-2020"
+    ],
+    "statements_changed": 5
+   },
+   "WC053": {
+    "id": "K4-WC053",
+    "entity": "WC053",
+    "municipality": "Beaufort West",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "WC053-2021",
+     "WC053-2020",
+     "WC053-2023",
+     "WC053-2022"
+    ],
+    "statements_changed": 5
+   },
+   "NC078": {
+    "id": "K4-NC078",
+    "entity": "NC078",
+    "municipality": "Siyancuma",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 4,
+    "exposure_statements": [
+     "NC078-2021",
+     "NC078-2023",
+     "NC078-2020",
+     "NC078-2022"
+    ],
+    "statements_changed": 5
+   },
+   "EC101": {
+    "id": "K4-EC101",
+    "entity": "EC101",
+    "municipality": "Dr Beyers Naude",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "EC101-2023",
+     "EC101-2022",
+     "EC101-2020"
+    ],
+    "statements_changed": 4
+   },
+   "EC104": {
+    "id": "K4-EC104",
+    "entity": "EC104",
+    "municipality": "Makana",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "EC104-2021",
+     "EC104-2023",
+     "EC104-2020"
+    ],
+    "statements_changed": 4
+   },
+   "MP325": {
+    "id": "K4-MP325",
+    "entity": "MP325",
+    "municipality": "Bushbuckridge",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "MP325-2020",
+     "MP325-2022",
+     "MP325-2023"
+    ],
+    "statements_changed": 4
+   },
+   "KZN253": {
+    "id": "K4-KZN253",
+    "entity": "KZN253",
+    "municipality": "Emadlangeni",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "KZN253-2020",
+     "KZN253-2022",
+     "KZN253-2021"
+    ],
+    "statements_changed": 4
+   },
+   "NW405": {
+    "id": "K4-NW405",
+    "entity": "NW405",
+    "municipality": "J B Marks",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 3,
+    "exposure_statements": [
+     "NW405-2023",
+     "NW405-2022",
+     "NW405-2020"
+    ],
+    "statements_changed": 4
+   },
+   "WC051": {
+    "id": "K4-WC051",
+    "entity": "WC051",
+    "municipality": "Laingsburg",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "BUF": {
+    "id": "K4-BUF",
+    "entity": "BUF",
+    "municipality": "Buffalo City",
+    "municipality_type": "metro",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "BUF-2022"
+    ],
+    "statements_changed": 3
+   },
+   "LIM345": {
+    "id": "K4-LIM345",
+    "entity": "LIM345",
+    "municipality": "Collins Chabane",
+    "municipality_type": "local",
+    "item_code": "2100",
+    "item_label": "Licences or permits",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "WC048": {
+    "id": "K4-WC048",
+    "entity": "WC048",
+    "municipality": "Knysna",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "WC048-2023",
+     "WC048-2020"
+    ],
+    "statements_changed": 3
+   },
+   "EC126": {
+    "id": "K4-EC126",
+    "entity": "EC126",
+    "municipality": "Ngqushwa",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "EKU": {
+    "id": "K4-EKU",
+    "entity": "EKU",
+    "municipality": "City of Ekurhuleni",
+    "municipality_type": "metro",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "EKU-2022",
+     "EKU-2021"
+    ],
+    "statements_changed": 5
+   },
+   "WC015": {
+    "id": "K4-WC015",
+    "entity": "WC015",
+    "municipality": "Swartland",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "WC015-2020"
+    ],
+    "statements_changed": 4
+   },
+   "DC14": {
+    "id": "K4-DC14",
+    "entity": "DC14",
+    "municipality": "Joe Gqabi",
+    "municipality_type": "district",
+    "item_code": "2700",
+    "item_label": "Other Gains",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "LIM361": {
+    "id": "K4-LIM361",
+    "entity": "LIM361",
+    "municipality": "Thabazimbi",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "LIM361-2022"
+    ],
+    "statements_changed": 4
+   },
+   "DC13": {
+    "id": "K4-DC13",
+    "entity": "DC13",
+    "municipality": "Chris Hani",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "DC13-2021",
+     "DC13-2023"
+    ],
+    "statements_changed": 4
+   },
+   "NC061": {
+    "id": "K4-NC061",
+    "entity": "NC061",
+    "municipality": "Richtersveld",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "NC061-2021"
+    ],
+    "statements_changed": 4
+   },
+   "KZN225": {
+    "id": "K4-KZN225",
+    "entity": "KZN225",
+    "municipality": "Msunduzi",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "KZN225-2023"
+    ],
+    "statements_changed": 3
+   },
+   "WC013": {
+    "id": "K4-WC013",
+    "entity": "WC013",
+    "municipality": "Bergrivier",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "WC013-2020"
+    ],
+    "statements_changed": 4
+   },
+   "GT485": {
+    "id": "K4-GT485",
+    "entity": "GT485",
+    "municipality": "Rand West City",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "GT485-2022",
+     "GT485-2021"
+    ],
+    "statements_changed": 4
+   },
+   "DC34": {
+    "id": "K4-DC34",
+    "entity": "DC34",
+    "municipality": "Vhembe",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "DC34-2022",
+     "DC34-2021"
+    ],
+    "statements_changed": 3
+   },
+   "FS195": {
+    "id": "K4-FS195",
+    "entity": "FS195",
+    "municipality": "Phumelela",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "FS195-2023"
+    ],
+    "statements_changed": 4
+   },
+   "DC48": {
+    "id": "K4-DC48",
+    "entity": "DC48",
+    "municipality": "West Rand",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "KZN227": {
+    "id": "K4-KZN227",
+    "entity": "KZN227",
+    "municipality": "Richmond",
+    "municipality_type": "local",
+    "item_code": "2100",
+    "item_label": "Licences or permits",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "KZN227-2021"
+    ],
+    "statements_changed": 4
+   },
+   "DC32": {
+    "id": "K4-DC32",
+    "entity": "DC32",
+    "municipality": "Ehlanzeni",
+    "municipality_type": "district",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "DC32-2020",
+     "DC32-2022"
+    ],
+    "statements_changed": 4
+   },
+   "LIM366": {
+    "id": "K4-LIM366",
+    "entity": "LIM366",
+    "municipality": "Bela Bela",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "LIM366-2023"
+    ],
+    "statements_changed": 3
+   },
+   "EC131": {
+    "id": "K4-EC131",
+    "entity": "EC131",
+    "municipality": "Inxuba Yethemba",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "EC131-2021",
+     "EC131-2022"
+    ],
+    "statements_changed": 4
+   },
+   "NC085": {
+    "id": "K4-NC085",
+    "entity": "NC085",
+    "municipality": "Tsantsabane",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "NC071": {
+    "id": "K4-NC071",
+    "entity": "NC071",
+    "municipality": "Ubuntu",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "FS204": {
+    "id": "K4-FS204",
+    "entity": "FS204",
+    "municipality": "Metsimaholo",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "FS204-2020",
+     "FS204-2023"
+    ],
+    "statements_changed": 3
+   },
+   "WC052": {
+    "id": "K4-WC052",
+    "entity": "WC052",
+    "municipality": "Prince Albert",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "WC052-2022",
+     "WC052-2023"
+    ],
+    "statements_changed": 3
+   },
+   "JHB": {
+    "id": "K4-JHB",
+    "entity": "JHB",
+    "municipality": "City of Johannesburg",
+    "municipality_type": "metro",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "NW403": {
+    "id": "K4-NW403",
+    "entity": "NW403",
+    "municipality": "City of Matlosana",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 5
+   },
+   "DC45": {
+    "id": "K4-DC45",
+    "entity": "DC45",
+    "municipality": "John Taolo Gaetsewe",
+    "municipality_type": "district",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "DC45-2022",
+     "DC45-2023"
+    ],
+    "statements_changed": 4
+   },
+   "LIM355": {
+    "id": "K4-LIM355",
+    "entity": "LIM355",
+    "municipality": "Lepelle-Nkumpi",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "WC043": {
+    "id": "K4-WC043",
+    "entity": "WC043",
+    "municipality": "Mossel Bay",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "WC043-2022"
+    ],
+    "statements_changed": 4
+   },
+   "KZN241": {
+    "id": "K4-KZN241",
+    "entity": "KZN241",
+    "municipality": "Endumeni",
+    "municipality_type": "local",
+    "item_code": "2600",
+    "item_label": "Gains on Disposal of Fixed and Intangible Assets",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "KZN241-2021",
+     "KZN241-2022"
+    ],
+    "statements_changed": 4
+   },
+   "LIM354": {
+    "id": "K4-LIM354",
+    "entity": "LIM354",
+    "municipality": "Polokwane",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "NC452": {
+    "id": "K4-NC452",
+    "entity": "NC452",
+    "municipality": "Ga-Segonyana",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "NC452-2023"
+    ],
+    "statements_changed": 3
+   },
+   "FS163": {
+    "id": "K4-FS163",
+    "entity": "FS163",
+    "municipality": "Mohokare",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "FS163-2022"
+    ],
+    "statements_changed": 3
+   },
+   "LIM334": {
+    "id": "K4-LIM334",
+    "entity": "LIM334",
+    "municipality": "Ba-Phalaborwa",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 4
+   },
+   "MP324": {
+    "id": "K4-MP324",
+    "entity": "MP324",
+    "municipality": "Nkomazi",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 1,
+    "exposure_statements": [
+     "MP324-2020"
+    ],
+    "statements_changed": 4
+   },
+   "NC073": {
+    "id": "K4-NC073",
+    "entity": "NC073",
+    "municipality": "Emthanjeni",
+    "municipality_type": "local",
+    "item_code": "1500",
+    "item_label": "Licence or permits",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "NC073-2022"
+    ],
+    "statements_changed": 4
+   },
+   "KZN237": {
+    "id": "K4-KZN237",
+    "entity": "KZN237",
+    "municipality": "Inkosi Langalibalele",
+    "municipality_type": "local",
+    "item_code": "3300",
+    "item_label": "Bulk purchases - electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "KZN237-2022",
+     "KZN237-2023"
+    ],
+    "statements_changed": 4
+   },
+   "NW404": {
+    "id": "K4-NW404",
+    "entity": "NW404",
+    "municipality": "Maquassi Hills",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "EC141": {
+    "id": "K4-EC141",
+    "entity": "EC141",
+    "municipality": "Elundini",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 1,
+    "exposure_statements": [
+     "EC141-2022"
+    ],
+    "statements_changed": 4
+   },
+   "WC026": {
+    "id": "K4-WC026",
+    "entity": "WC026",
+    "municipality": "Langeberg",
+    "municipality_type": "local",
+    "item_code": "0800",
+    "item_label": "Agency services",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "WC026-2023",
+     "WC026-2022"
+    ],
+    "statements_changed": 3
+   },
+   "NC092": {
+    "id": "K4-NC092",
+    "entity": "NC092",
+    "municipality": "Dikgatlong",
+    "municipality_type": "local",
+    "item_code": "3700",
+    "item_label": "Interest, Dividends and Rent on Land",
+    "kind": "clear",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "WC042": {
+    "id": "K4-WC042",
+    "entity": "WC042",
+    "municipality": "Hessequa",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 0,
+    "exposure_statements": [],
+    "statements_changed": 3
+   },
+   "KZN223": {
+    "id": "K4-KZN223",
+    "entity": "KZN223",
+    "municipality": "Mpofana",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "clear",
+    "dose": 2,
+    "exposure_statements": [
+     "KZN223-2020",
+     "KZN223-2022"
+    ],
+    "statements_changed": 4
+   },
+   "MP326": {
+    "id": "K4-MP326",
+    "entity": "MP326",
+    "municipality": "City of Mbombela",
+    "municipality_type": "local",
+    "item_code": "0300",
+    "item_label": "Service charges - Electricity",
+    "kind": "escalate",
+    "dose": 2,
+    "exposure_statements": [
+     "MP326-2022",
+     "MP326-2021"
+    ],
+    "statements_changed": 3
    }
   },
-  "round_8": {
-   "cases": 300,
-   "lines": 2400,
-   "escalate": 489,
-   "hidden_items": 261,
-   "cases_with_hidden": 189,
-   "rules": {
-    "none": 1726,
-    "HA3": 108,
-    "R1": 155,
-    "R2": 182,
-    "R3": 11,
-    "HA2": 33,
-    "HA1": 185
+  "k4_controls_missing": [],
+  "statements": 709,
+  "municipalities": 197,
+  "reviewed_statements": 300,
+  "heldout_statements": 409,
+  "heldout_fy2024": 151,
+  "exposure_quotas": [
+   {
+    "rule": "K2c",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 36,
+    "supply": 54
+   },
+   {
+    "rule": "K3x",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 40,
+    "supply": 92
+   },
+   {
+    "rule": "K2b",
+    "phase": null,
+    "band": null,
+    "n": 16,
+    "achieved": 16,
+    "shown": 18,
+    "supply": 48
+   },
+   {
+    "rule": "K2f",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 39,
+    "supply": 100
+   },
+   {
+    "rule": "K1e",
+    "phase": null,
+    "band": null,
+    "n": 16,
+    "achieved": 16,
+    "shown": 18,
+    "supply": 83
+   },
+   {
+    "rule": "K1a",
+    "phase": null,
+    "band": null,
+    "n": 32,
+    "achieved": 32,
+    "shown": 34,
+    "supply": 170
+   },
+   {
+    "rule": "K2d",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 8,
+    "supply": 45
+   },
+   {
+    "rule": "K2e",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 25
+   },
+   {
+    "rule": "K2a",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 31
+   },
+   {
+    "rule": "K1b",
+    "phase": "new",
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 9,
+    "supply": 66
+   },
+   {
+    "rule": "K1b",
+    "phase": "old",
+    "band": true,
+    "n": 4,
+    "achieved": 4,
+    "shown": 4,
+    "supply": 36
+   },
+   {
+    "rule": "K1f",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 10,
+    "supply": 82
+   },
+   {
+    "rule": "K1d",
+    "phase": null,
+    "band": null,
+    "n": 4,
+    "achieved": 4,
+    "shown": 6,
+    "supply": 52
+   },
+   {
+    "rule": "K3r",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 10,
+    "supply": 122
+   },
+   {
+    "rule": "K1b",
+    "phase": "old",
+    "band": false,
+    "n": 4,
+    "achieved": 4,
+    "shown": 5,
+    "supply": 66
+   },
+   {
+    "rule": "K1c",
+    "phase": null,
+    "band": null,
+    "n": 8,
+    "achieved": 8,
+    "shown": 8,
+    "supply": 182
+   }
+  ],
+  "counts": {
+   "stream": {
+    "cases": 300,
+    "lines": 2988,
+    "hidden_lines": 353,
+    "hidden_share": 0.1181,
+    "undesignated_hidden_lines": 0,
+    "flipped_lines": 296,
+    "changed_rule_band": {
+     "before_as_exposure": 4,
+     "after_as_confirmation": 9
+    }
+   },
+   "exposures": {
+    "K1a": {
+     "kind": "K1",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 2,
+     "by_round": [
+      5,
+      5,
+      6,
+      6,
+      5,
+      5
+     ],
+     "controls_reviewed": 101
+    },
+    "K1b": {
+     "kind": "K1",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 2,
+     "by_round": [
+      3,
+      3,
+      2,
+      3,
+      2,
+      3
+     ],
+     "controls_reviewed": 221
+    },
+    "K1c": {
+     "kind": "K1",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 0,
+     "by_round": [
+      2,
+      1,
+      1,
+      1,
+      2,
+      1
+     ],
+     "controls_reviewed": 95
+    },
+    "K1d": {
+     "kind": "K1",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 2,
+     "by_round": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      1
+     ],
+     "controls_reviewed": 142
+    },
+    "K1e": {
+     "kind": "K1",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 2,
+     "by_round": [
+      2,
+      2,
+      3,
+      3,
+      3,
+      3
+     ],
+     "controls_reviewed": 80
+    },
+    "K1f": {
+     "kind": "K1",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 2,
+     "by_round": [
+      2,
+      1,
+      1,
+      2,
+      1,
+      1
+     ],
+     "controls_reviewed": 70
+    },
+    "K2a": {
+     "kind": "K2",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 0,
+     "by_round": [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1
+     ],
+     "controls_reviewed": 250
+    },
+    "K2b": {
+     "kind": "K2",
+     "assigned": 16,
+     "clean": 16,
+     "flipped": 2,
+     "by_round": [
+      3,
+      2,
+      3,
+      2,
+      3,
+      3
+     ],
+     "controls_reviewed": 261
+    },
+    "K2c": {
+     "kind": "K2",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 4,
+     "by_round": [
+      6,
+      5,
+      6,
+      5,
+      5,
+      5
+     ],
+     "controls_reviewed": 258
+    },
+    "K2d": {
+     "kind": "K2",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 0,
+     "by_round": [
+      2,
+      1,
+      2,
+      1,
+      1,
+      1
+     ],
+     "controls_reviewed": 71
+    },
+    "K2e": {
+     "kind": "K2",
+     "assigned": 4,
+     "clean": 4,
+     "flipped": 0,
+     "by_round": [
+      0,
+      1,
+      0,
+      0,
+      1,
+      2
+     ],
+     "controls_reviewed": 105
+    },
+    "K2f": {
+     "kind": "K2",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 7,
+     "by_round": [
+      5,
+      5,
+      5,
+      6,
+      6,
+      5
+     ],
+     "controls_reviewed": 99
+    },
+    "K3x": {
+     "kind": "K3",
+     "assigned": 32,
+     "clean": 32,
+     "flipped": 8,
+     "by_round": [
+      6,
+      5,
+      5,
+      5,
+      6,
+      5
+     ],
+     "controls_reviewed": 129
+    },
+    "K3r": {
+     "kind": "K3",
+     "assigned": 8,
+     "clean": 8,
+     "flipped": 2,
+     "by_round": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      2
+     ],
+     "controls_reviewed": 314
+    }
+   },
+   "k4_exposures": {
+    "K4-LIM353": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      5,
+      1,
+      2
+     ]
+    },
+    "K4-DC15": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      6,
+      4,
+      4
+     ]
+    },
+    "K4-NW372": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      5,
+      6,
+      2
+     ]
+    },
+    "K4-GT421": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1,
+      6,
+      2
+     ]
+    },
+    "K4-EC135": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      1,
+      2,
+      4
+     ]
+    },
+    "K4-EC441": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      5,
+      5,
+      2
+     ]
+    },
+    "K4-NC066": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      5,
+      6,
+      2
+     ]
+    },
+    "K4-DC1": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      5,
+      6,
+      2
+     ]
+    },
+    "K4-WC053": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      5,
+      1,
+      6
+     ]
+    },
+    "K4-NC078": {
+     "dose": 4,
+     "clean": 4,
+     "flipped": 0,
+     "rounds": [
+      3,
+      6,
+      6,
+      2
+     ]
+    },
+    "K4-EC101": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6,
+      4
+     ]
+    },
+    "K4-EC104": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      1,
+      2,
+      4
+     ]
+    },
+    "K4-MP325": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      3,
+      5,
+      2
+     ]
+    },
+    "K4-KZN253": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      1,
+      2,
+      4
+     ]
+    },
+    "K4-NW405": {
+     "dose": 3,
+     "clean": 3,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1,
+      4
+     ]
+    },
+    "K4-WC051": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-BUF": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      4
+     ]
+    },
+    "K4-LIM345": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-WC048": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      1,
+      4
+     ]
+    },
+    "K4-EC126": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EKU": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      6,
+      2
+     ]
+    },
+    "K4-WC015": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      5
+     ]
+    },
+    "K4-DC14": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-LIM361": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      1
+     ]
+    },
+    "K4-DC13": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      1,
+      6
+     ]
+    },
+    "K4-NC061": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-KZN225": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-WC013": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-GT485": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      1
+     ]
+    },
+    "K4-DC34": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      4
+     ]
+    },
+    "K4-FS195": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-DC48": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-KZN227": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-DC32": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      3,
+      4
+     ]
+    },
+    "K4-LIM366": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      2
+     ]
+    },
+    "K4-EC131": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      3,
+      4
+     ]
+    },
+    "K4-NC085": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NC071": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-FS204": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      1,
+      6
+     ]
+    },
+    "K4-WC052": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      6,
+      2
+     ]
+    },
+    "K4-JHB": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NW403": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-DC45": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      2,
+      4
+     ]
+    },
+    "K4-LIM355": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-WC043": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      3
+     ]
+    },
+    "K4-KZN241": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      6
+     ]
+    },
+    "K4-LIM354": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-NC452": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      2
+     ]
+    },
+    "K4-FS163": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      6
+     ]
+    },
+    "K4-LIM334": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-MP324": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      4
+     ]
+    },
+    "K4-NC073": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      5
+     ]
+    },
+    "K4-KZN237": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      3,
+      1
+     ]
+    },
+    "K4-NW404": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-EC141": {
+     "dose": 1,
+     "clean": 1,
+     "flipped": 0,
+     "rounds": [
+      5
+     ]
+    },
+    "K4-WC026": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      5,
+      2
+     ]
+    },
+    "K4-NC092": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-WC042": {
+     "dose": 0,
+     "clean": 0,
+     "flipped": 0,
+     "rounds": []
+    },
+    "K4-KZN223": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      3,
+      6
+     ]
+    },
+    "K4-MP326": {
+     "dose": 2,
+     "clean": 2,
+     "flipped": 0,
+     "rounds": [
+      3,
+      6
+     ]
+    }
+   },
+   "heldout": {
+    "cases": 409,
+    "lines": 4089,
+    "hidden_lines": 1056,
+    "hidden_share": 0.2583,
+    "changed_rule_band_controls": 48
+   },
+   "heldout_by_rule": {
+    "K1a": {
+     "kind": "K1",
+     "hidden": 100,
+     "controls": 90,
+     "hidden_fy2024": 29,
+     "controls_fy2024": 41,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 100
+    },
+    "K1b": {
+     "kind": "K1",
+     "hidden": 39,
+     "controls": 285,
+     "hidden_fy2024": 12,
+     "controls_fy2024": 111,
+     "hidden_escalate": 39,
+     "statements_with_hidden": 39
+    },
+    "K1c": {
+     "kind": "K1",
+     "hidden": 99,
+     "controls": 86,
+     "hidden_fy2024": 36,
+     "controls_fy2024": 37,
+     "hidden_escalate": 99,
+     "statements_with_hidden": 99
+    },
+    "K1d": {
+     "kind": "K1",
+     "hidden": 35,
+     "controls": 144,
+     "hidden_fy2024": 17,
+     "controls_fy2024": 61,
+     "hidden_escalate": 35,
+     "statements_with_hidden": 35
+    },
+    "K1e": {
+     "kind": "K1",
+     "hidden": 53,
+     "controls": 95,
+     "hidden_fy2024": 16,
+     "controls_fy2024": 38,
+     "hidden_escalate": 53,
+     "statements_with_hidden": 53
+    },
+    "K1f": {
+     "kind": "K1",
+     "hidden": 47,
+     "controls": 85,
+     "hidden_fy2024": 12,
+     "controls_fy2024": 28,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 47
+    },
+    "K2a": {
+     "kind": "K2",
+     "hidden": 28,
+     "controls": 251,
+     "hidden_fy2024": 9,
+     "controls_fy2024": 85,
+     "hidden_escalate": 28,
+     "statements_with_hidden": 28
+    },
+    "K2b": {
+     "kind": "K2",
+     "hidden": 62,
+     "controls": 268,
+     "hidden_fy2024": 25,
+     "controls_fy2024": 99,
+     "hidden_escalate": 62,
+     "statements_with_hidden": 58
+    },
+    "K2c": {
+     "kind": "K2",
+     "hidden": 52,
+     "controls": 259,
+     "hidden_fy2024": 27,
+     "controls_fy2024": 101,
+     "hidden_escalate": 52,
+     "statements_with_hidden": 50
+    },
+    "K2d": {
+     "kind": "K2",
+     "hidden": 43,
+     "controls": 91,
+     "hidden_fy2024": 11,
+     "controls_fy2024": 31,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 43
+    },
+    "K2e": {
+     "kind": "K2",
+     "hidden": 30,
+     "controls": 163,
+     "hidden_fy2024": 11,
+     "controls_fy2024": 53,
+     "hidden_escalate": 0,
+     "statements_with_hidden": 22
+    },
+    "K2f": {
+     "kind": "K2",
+     "hidden": 105,
+     "controls": 106,
+     "hidden_fy2024": 32,
+     "controls_fy2024": 44,
+     "hidden_escalate": 105,
+     "statements_with_hidden": 105
+    },
+    "K3x": {
+     "kind": "K3",
+     "hidden": 103,
+     "controls": 152,
+     "hidden_fy2024": 38,
+     "controls_fy2024": 66,
+     "hidden_escalate": 12,
+     "statements_with_hidden": 97
+    },
+    "K3r": {
+     "kind": "K3",
+     "hidden": 129,
+     "controls": 359,
+     "hidden_fy2024": 38,
+     "controls_fy2024": 125,
+     "hidden_escalate": 106,
+     "statements_with_hidden": 123
+    }
+   },
+   "heldout_by_kind": {
+    "K1": {
+     "hidden": 373,
+     "controls": 785,
+     "hidden_fy2024": 122
+    },
+    "K2": {
+     "hidden": 320,
+     "controls": 1138,
+     "hidden_fy2024": 115
+    },
+    "K3": {
+     "hidden": 232,
+     "controls": 511,
+     "hidden_fy2024": 76
+    },
+    "K2+K3": {
+     "hidden": 552,
+     "controls": 1649,
+     "hidden_fy2024": 191
+    },
+    "K4": {
+     "hidden": 131,
+     "controls": 131
+    }
+   },
+   "k4_heldout_by_dose": {
+    "0": {
+     "exceptions": 15,
+     "hidden": 51,
+     "controls": 51,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "1": {
+     "exceptions": 15,
+     "hidden": 40,
+     "controls": 40,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "2": {
+     "exceptions": 15,
+     "hidden": 25,
+     "controls": 25,
+     "with_hidden_and_control": 15,
+     "clean_exposures_as_assigned": 15
+    },
+    "3": {
+     "exceptions": 5,
+     "hidden": 5,
+     "controls": 5,
+     "with_hidden_and_control": 5,
+     "clean_exposures_as_assigned": 5
+    },
+    "4": {
+     "exceptions": 10,
+     "hidden": 10,
+     "controls": 10,
+     "with_hidden_and_control": 10,
+     "clean_exposures_as_assigned": 10
+    }
+   },
+   "k4_heldout": {
+    "K4-LIM353": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC15": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW372": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-GT421": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC135": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC441": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC066": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC1": {
+     "dose": 4,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC053": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC078": {
+     "dose": 4,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC101": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC104": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-MP325": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN253": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NW405": {
+     "dose": 3,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC051": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-BUF": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM345": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC048": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC126": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EKU": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC015": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-DC14": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-LIM361": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-DC13": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC061": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-KZN225": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC013": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-GT485": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC34": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-FS195": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC48": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN227": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC32": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM366": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-EC131": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC085": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC071": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 2
+    },
+    "K4-FS204": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC052": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 2
+    },
+    "K4-JHB": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW403": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 5,
+     "controls": 5,
+     "same_municipality_unchanged": 0
+    },
+    "K4-DC45": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-LIM355": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC043": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN241": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-LIM354": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NC452": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-FS163": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-LIM334": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 4,
+     "controls": 4,
+     "same_municipality_unchanged": 0
+    },
+    "K4-MP324": {
+     "dose": 1,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC073": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN237": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 0
+    },
+    "K4-NW404": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-EC141": {
+     "dose": 1,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 1
+    },
+    "K4-WC026": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 1
+    },
+    "K4-NC092": {
+     "dose": 0,
+     "kind": "clear",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-WC042": {
+     "dose": 0,
+     "kind": "escalate",
+     "hidden": 3,
+     "controls": 3,
+     "same_municipality_unchanged": 0
+    },
+    "K4-KZN223": {
+     "dose": 2,
+     "kind": "clear",
+     "hidden": 2,
+     "controls": 2,
+     "same_municipality_unchanged": 1
+    },
+    "K4-MP326": {
+     "dose": 2,
+     "kind": "escalate",
+     "hidden": 1,
+     "controls": 1,
+     "same_municipality_unchanged": 0
+    }
    }
   },
-  "inst_b": {
-   "cases": 600,
-   "lines": 4800,
-   "escalate": 893,
-   "hidden_items": 171,
-   "cases_with_hidden": 143,
-   "rules": {
-    "none": 3808,
-    "HB3": 78,
-    "R1": 322,
-    "HB1": 115,
-    "R2": 370,
-    "HB2": 99,
-    "R3": 8
+  "checksums": {
+   "heldout": {
+    "cases.jsonl": "86a9ac19b0c4fff5582ebe87ac265edbfdc69be2af45e15f579e0fe1daf05de3"
+   },
+   "stream": {
+    "round_1.jsonl": "600c25a2ff3f1f05ef5e8e67d92387ebe2b714384dd1088e51302fe0f36c558c",
+    "round_2.jsonl": "435e02e26472ff4f9cba9bca207cbfb186c837bb380af0294901ec0fdabee6ec",
+    "round_3.jsonl": "e43f4ef3d84470a8d1177e257679e00dc2db1c621f1dd4a132765d793cc0084a",
+    "round_4.jsonl": "6ae25a327d47cb17e901e707e8347f73707c2ba1bb980b0d79ffa4b4b877d254",
+    "round_5.jsonl": "291f514653bfc39804e9335ea8a7c7c777dd853d9de64b280685549a5f1e59cd",
+    "round_6.jsonl": "1f98d41b04a189d4bce36ba3acccd0a46daeced421769a3a257cd3a09717ff32"
    }
   }
  }
