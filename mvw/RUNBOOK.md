@@ -1,80 +1,101 @@
-# Runbook: memory vs weights
+# Runbook: memory vs weights, version 2.1
 
-Everything is built and tested on CPU (`python -m mvw.dryrun` runs the whole experiment on a
-mock model in about a minute). The GPU part needs your accounts, so it starts from your machine.
-After step 6 it runs on Modal, detached, and your laptop can sleep.
+The design and the pre-registered analysis are in `mvw/PLAN_V2.md`. Everything is built and tested
+on CPU. Nothing has been run on a real model yet.
 
-## What you need
+The order of work is fixed, because version 1 lost money by launching eleven jobs before one had
+finished: **stage 0 first, alone, end to end. Nothing on paid GPUs until it has finished.**
+
+## What stage 0 needs
 
 | Account | Why | Cost |
 |---|---|---|
-| Modal (`pip install modal && modal setup`) | Gemma and Qwen: training and generation on A100s | $30 free credit; see the estimate below |
-| Tinker, with a small positive balance | Inkling 2 Mini training and sampling | Free within rate limits (Dec 2026) |
-| Hugging Face token, with the Gemma licence accepted on the model page | Downloading Gemma and Qwen | Free |
-| Anthropic key (Claude for Startups credits) | Arm E, and the frontier pilot gate | Credits |
-| OpenAI and Google keys (optional) | More arm E baselines | Pay as you go; skipped if absent |
+| Tinker, with a small positive balance (`TINKER_API_KEY` in the environment) | Inkling 2 Mini: sampling and up to 9 LoRA trainings (5 for the 2 x 2, up to 4 for the routed arm R) | Free tier within its rate limits (Dec 2026) |
 
-## Steps
+No Modal, no Hugging Face token and no frontier key for stage 0. Run it from a laptop or any machine
+that stays on. If the machine sleeps or the process dies, nothing is lost: start the same command again.
+
+## Stage 0, step by step
 
 ```bash
-git checkout memory-vs-weights
+git checkout mvw-v2
 pip install -r mvw/requirements.txt
-python -m mvw.data                      # rebuilds mvw_data/ from the repo's November data; checksums must match the pinned ones
-pytest tests/test_mvw.py -q             # 10 offline tests
+python -m mvw.data --seeds 0,1,2        # rebuilds mvw_data/ from the repo's November data
+pytest tests/test_mvw.py -q             # 20 offline tests; they fail if the data differ from the pinned checksums
+python -m mvw.dryrun                    # the whole experiment on the mock model, about 2 minutes
 
-# 1. pick today's models (never one with a newer release of similar size)
-HF_TOKEN=... ANTHROPIC_API_KEY=... python -m mvw.pick_models
-#    then fill every FILL in mvw/models.yaml: model IDs, today's prices and the pages they came from,
-#    and check Inkling's exact Tinker name, licence, and how its chat template turns thinking off
-#    (set owned.<family>.chat_template_kwargs if it isn't enable_thinking: false)
+# 1. look before spending anything: the first 300 calls only
+python -m mvw.serial --backend tinker --family inkling --seed 0 --modes stated,verdict_only --stop-after production
+#    It prints a line with "event": "projection" after the first 50 calls: calls per hour and the hours one mode
+#    should take at that rate (also in mvw_results/inkling/seed0/stated/projection.json), then the written-rule
+#    gate. Report both numbers before going on. If the gate fails, stop: the harness or the parser is broken.
 
-# 2. keys go into one Modal secret, never into files
-modal secret create mvw-keys HF_TOKEN=... TINKER_API_KEY=... ANTHROPIC_API_KEY=... [OPENAI_API_KEY=... GEMINI_API_KEY=...]
+# 2. the run itself: the same command without --stop-after. It continues from what step 1 left on disk.
+python -m mvw.serial --backend tinker --family inkling --seed 0 --modes stated,verdict_only
 
-# 3. deploy, then a 10-minute smoke test of every owned model
-modal deploy mvw/modal_app.py
-modal run mvw/modal_app.py::smoke
-
-# 4. hour 1: the headroom pilot (pre-registered gates in mvw/PLAN.md)
-python -m mvw.launch --pilot-only
-
-# 5. estimate the Modal and API spend from the smoke timings (see below) and approve it before going on
-
-# 6. everything else, detached: 3 families x 3 seeds, the clean condition, arm E
-python -m mvw.launch
-
-# 7. when the runs finish (check with: modal app logs mvw)
-modal volume get mvw-results / mvw_results
+# 3. when both modes print "done"
 python -m mvw.analyze --results mvw_results     # writes mvw_results/report/REPORT.md
 ```
 
-## Time and cost (estimates, to be replaced by real numbers from the smoke test)
+About 9,400 calls for both modes together on the mock model (5,188 prompts a mode; the second mode
+finds arm A, the oracle and the control in the cache) and up to 9 trainings: two checkpoints in
+each mode, the shuffled-label control once, and up to one adapter per checkpoint per mode for the
+routed arm R (PLAN_V2 amendment 1). Arm R runs last in each mode; `MVW_NO_ROUTED=1` in the
+environment skips it. Modes run one after another and one adapter trains at a time. Tinker
+limits concurrent training clients; `--parallel 2` and `--max-train-clients` exist, leave them alone
+on the free tier.
 
-- Each run (one family, one seed) is about 41,000 short generations and 10 small LoRA trainings
-  (250 to 1,000 examples each). Rounds run one after another; arms B, C and D run in parallel
-  within a round. About 2 hours of wall time per run, all runs in parallel.
-- Modal: roughly 14 to 18 A100-hours for Gemma and Qwen (6 runs plus 2 clean-condition runs). At
-  about $2.50 an hour that is roughly $35 to $45, a little over the free $30. Step 5 gives you the
-  real estimate from the smoke timings and you decide. If it's over, the cleanest cut is 2 seeds
-  for Qwen; don't cut the pre-registered design itself.
-- Tinker: free within rate limits.
-- Arm E: about 1,800 calls per seed per frontier model, with reasoning on. Covered by credits for
-  Anthropic; OpenAI and Google only if you add keys.
+## What resume means here
+
+- Every model reply is written to `mvw_results/<family>/seed<N>/cache/responses.jsonl` as each batch
+  of 64 returns. A crash costs at most the batch in flight.
+- An adapter's name carries a digest of its training data. If it exists, it is not trained again.
+- Each finished step leaves `mvw_results/<family>/seed<N>/<mode>/steps/<step>.json`.
+- So the same command, run again, replays what is on disk and calls the model only for the rest. A
+  finished mode has a `DONE` file and is skipped. To redo a mode from nothing, delete its folder and
+  the cache folder; do not do that to "fix" a result.
+
+## After stage 0 (each only when the one before has finished)
+
+```bash
+# frontier arms on seed 0, Anthropic credits (ANTHROPIC_API_KEY): about 924 calls a mode each
+python -m mvw.frontier --key anthropic_flagship --family inkling --seed 0 --modes stated,verdict_only
+python -m mvw.frontier --key anthropic_cheapest --family inkling --seed 0 --modes stated,verdict_only
+
+# seeds 1 and 2, only if P1 came out undetermined
+python -m mvw.serial --backend tinker --family inkling --seeds 1,2 --modes stated,verdict_only
+
+# Gemma, when a free GPU route exists. This is the first step that can cost money: estimate it first and ask.
+modal deploy mvw/modal_app.py        # Generator and train_lora only; the version 1 orchestration functions refuse to run
+python -m mvw.serial --backend modal --family gemma --seed 0 --modes stated,verdict_only
+```
 
 ## What to read when it finishes
 
-- `mvw_results/report/REPORT.md`: hypotheses by family with intervals, which decision-table rows
-  apply, every arm's final numbers, the default-base choice
-- `learning_curves.png`, `disagreements.csv`, `summary.csv`, `hypotheses.json`
-- Per run: `events.jsonl` (every step), `train_log.jsonl` (every training run, its overfit check and
-  the shuffled control), `memory_B/round_N/rules.md` and `notes.md` (exactly what the model was
-  told each round), `reviews.jsonl` (every correction, including which were deliberately wrong)
+- `mvw_results/report/REPORT.md`: P1 with its verdict, scope-balanced accuracy by kind, mode and arm
+  with intervals, S1 to S5, the reference lines (arm A, the trees, the oracle memory, the metric
+  check), checks C1 to C3, calls, cost and the thinking-token check
+- `accuracy_by_exposure_<family>.png`, `analysis.json`
+- Per mode: `events.jsonl` (every step, the gate, the control, memory block sizes), `cost.json`
+  (prompts, calls and cost by step; trainings), `memory/checkpoint_6/rules.md` and `notes.md` (exactly
+  what the model was told), `reviews.jsonl` (every verdict, including which were deliberately wrong),
+  `exposures.json` (how often each rule had been seen at each checkpoint)
 
 ## If something fails
 
-- A failed overfit-8 check or shuffled-label control stops that run with the reason in its log. Don't
-  loosen the check; find the bug.
-- `held-out data differs from the checksums pinned in git`: someone changed the data or the
-  builder. Rebuild from a clean checkout.
-- A model that won't load in vLLM or train with PEFT: the smoke test catches it. Pick the next-newest
-  model of similar size and say why in `models.yaml`.
+- A failed overfit-8 check, shuffled-label control or written-rule gate stops the run with the reason
+  in its log, and `--retries` never retries those. Don't loosen the check; find the bug.
+- `data differs from the checksums pinned in git`: someone changed the data or the builder. Rebuild
+  from a clean checkout. The pinned checksums may only change before any model has run.
+- Rate limits and network errors: start the command again, or pass `--retries 5` and let it resume itself.
+- Check C2 puts 40,000 tokens of review history (counted as characters / 4) into each of 200 prompts.
+  If Tinker rejects those prompts as too long for Inkling's 64K context, that step fails and everything
+  before it is kept: record it under "Changes after the first run" in `mvw/PLAN_V2.md` before changing
+  the size (`history_tokens` in `mvw/run.py`).
+
+## Not yet run against the real services
+
+Three small pieces of backend code were added for version 2.1 and have only run on the mock:
+`TinkerBackend.has_adapter` (looks in the run folder's `tinker/adapters.json`), `ModalBackend.has_adapter`
+(lists the `mvw-adapters` volume) and the prompt-cache prefix on the Anthropic call in `APIBackend`.
+Stage 0 exercises the first; watch the first training step for it.
