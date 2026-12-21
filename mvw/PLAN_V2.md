@@ -373,6 +373,16 @@ the content is facts. Our question is whether routing holds when the only signal
 reviewer's verdicts, with wrong verdicts mixed in, practice nobody wrote down, and a rule that
 changes midway.
 
+**Erratum, 21 December 2026.** The paragraph above understates the prior work. Routing is not
+limited to facts: Component Routing (arXiv 2610.01787) splits an agent's experience into locators,
+procedures, state facts and lessons and sends each to the prompt or to the weights. And Dual-Layer
+Agentic Memory (arXiv 2608.22215, section 3.4) already gates consolidation on an evaluation: a fact
+is removed from the external memory only if the updated model answers its probes correctly without
+retrieval. So "the content is facts" is wrong, and gating consolidation on an evaluation is not new
+as a mechanism. What is left to test here is the last sentence above: routing when the only
+signal is a human reviewer's noisy verdicts on practice nobody wrote down, with a rule that changes
+midway. Documentation only: nothing in the design, the code or the analysis changes.
+
 **Arm R.** Memory in every prompt, as arm B. An adapter trained as follows, at each checkpoint k:
 
 1. Answer every reviewed case so far with the checkpoint's memory in the prompt, the case's own
