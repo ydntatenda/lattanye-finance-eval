@@ -92,7 +92,6 @@ class Ask(Run):
                  policies=None, stop_after: str | None = None):
         super().__init__(backend, out, seed, mode, data_root, family, stop_after=stop_after)
         self.policies = tuple(policies or POLICIES[mode])
-        self.revealed: list[str] = []       # every review handed to a policy, in order (audit)
 
     def project(self, made: int, wall: float) -> None:
         p = projection({self.mode: self.policies}, len(self.guard.cases()), len(self.guard.cases(True)))[self.mode]
@@ -170,10 +169,7 @@ class Ask(Run):
         prod = self.step("production", self.production)
         raw = {rv["case_id"]: rv for rv in self.step("reviews", lambda: self.make_reviews(prod))}
         vis = {cid: visible(rv) for cid, rv in raw.items()}
-
-        def reveal(cid):        # the only way a policy gets a review: the visible part, of a case it has chosen
-            self.revealed.append(cid)
-            return vis[cid]
+        reveal = vis.__getitem__        # the only way a policy gets a review: the visible part, of a case it has just chosen
         self.step("eval-A", lambda: self.evaluate("A", None, None, False))
         chosen, evals = {}, []
         last = OVERALL[-1]
@@ -339,10 +335,10 @@ def report(base: Path, minutes: dict | None = None) -> dict:
     for x in res["budget_to_target"]:
         if x["reading"] == "not run":
             continue
-        m = (minutes or {}).get("PASSIVE", 1.0) / (minutes or {}).get(x["policy"], 1.0)
+        known = minutes and "PASSIVE" in minutes and x["policy"] in minutes and x["ratio"] is not None
         L.append(f"| {x['policy']} | {x['mode']} | {x['target_mode']} | {num(x['target'], '{:.1f}')} | {num(x['passive_budget'])} | {num(x['policy_budget'])} | "
                  f"{num(x['ratio'], '{:.2f}')} [{num(x['ratio_lo'], '{:.2f}')}, {num(x['ratio_hi'], '{:.2f}')}] | "
-                 f"{num(None if x['ratio'] is None else x['ratio'] * m, '{:.2f}') if minutes else 'minutes per case not given'} |")
+                 f"{'{:.2f}'.format(x['ratio'] * minutes['PASSIVE'] / minutes[x['policy']]) if known else 'minutes per case not given'} |")
     L += ["", "Expert minutes are not measured here. The minutes ratio multiplies the case ratio by the per-case minutes given with `--minutes-per-case`.", ""]
     for mode, lv in res["levels"].items():
         L += [f"## {mode}: scope-balanced accuracy by reviewed cases", "",

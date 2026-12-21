@@ -259,7 +259,84 @@ Stated now so they are not found later as excuses.
 
 ## Results of the no-model track
 
-(added after the commit that froze everything above)
+Added on 21 December 2026, after the commit that froze everything above (2a1436a). Command:
+`python -m mvw.ask_ideal --seeds 0-199 --procs 2` (6 minutes on 2 cores; the same numbers on a
+second run of seeds 0 to 3). Summary and the three experiment seeds' runs: `mvw/ASK_IDEAL_RESULTS.json`.
+
+**Read these as a ceiling for an ideal learner that knows the template families. No language model
+was involved.**
+
+Ideal template learner, no language model: a ceiling, not a model result. 200 seeded runs. Scope-balanced accuracy (%), mean over runs [central 95% of runs]. 50 is what the written rules score.
+
+| Rule family | Policy | 30 cases | 60 cases | 120 cases | 300 cases |
+|---|---|---|---|---|---|
+| K1 | PASSIVE | 61.2 [50.0, 73.8] | 70.1 [58.3, 84.1] | 83.7 [72.6, 93.9] | 94.0 [86.4, 98.5] |
+| K1 | RANDOM | 60.8 [50.0, 73.9] | 69.7 [58.3, 81.9] | 81.8 [68.9, 94.1] | 94.0 [86.4, 98.5] |
+| K1 | INFOGAIN | 80.5 [65.9, 93.7] | 87.9 [76.8, 97.1] | 92.5 [85.6, 98.4] | 94.0 [86.4, 98.5] |
+| K2 | PASSIVE | 55.1 [50.0, 64.6] | 60.3 [51.9, 70.4] | 68.1 [60.4, 77.7] | 81.3 [75.6, 87.8] |
+| K2 | RANDOM | 55.2 [50.0, 64.2] | 60.8 [53.0, 70.1] | 67.6 [59.5, 78.8] | 81.3 [75.6, 87.8] |
+| K2 | INFOGAIN | 63.2 [55.2, 73.8] | 70.8 [60.7, 79.6] | 78.9 [71.5, 85.0] | 81.3 [75.6, 87.8] |
+| K3 | PASSIVE | 53.0 [50.0, 63.4] | 55.7 [49.9, 65.3] | 57.9 [50.0, 66.5] | 62.2 [54.3, 71.3] |
+| K3 | RANDOM | 52.3 [50.0, 61.1] | 54.6 [50.0, 65.9] | 57.7 [50.0, 68.3] | 62.2 [54.3, 71.3] |
+| K3 | INFOGAIN | 56.7 [50.0, 67.1] | 60.0 [50.2, 72.4] | 61.6 [51.6, 71.8] | 62.2 [54.3, 71.3] |
+| K2+K3 | PASSIVE | 54.6 [50.0, 61.4] | 59.2 [52.8, 66.8] | 65.6 [59.1, 73.4] | 76.5 [72.1, 81.9] |
+| K2+K3 | RANDOM | 54.5 [50.0, 61.2] | 59.2 [52.3, 67.0] | 65.2 [58.6, 73.5] | 76.5 [72.1, 81.9] |
+| K2+K3 | INFOGAIN | 61.6 [55.0, 70.0] | 68.1 [60.3, 76.3] | 74.6 [68.5, 79.6] | 76.5 [72.1, 81.9] |
+| K4 | PASSIVE | 49.9 [47.6, 51.3] | 49.9 [46.9, 52.0] | 50.1 [47.1, 53.0] | 51.0 [47.1, 54.7] |
+| K4 | RANDOM | 50.0 [48.5, 52.2] | 50.0 [47.7, 52.2] | 50.2 [47.0, 53.1] | 51.0 [47.1, 54.7] |
+| K4 | INFOGAIN | 50.2 [47.4, 52.9] | 50.5 [47.8, 53.4] | 50.9 [47.8, 54.3] | 51.0 [47.1, 54.7] |
+| all | PASSIVE | 51.3 [49.2, 53.2] | 52.6 [50.4, 54.6] | 54.5 [51.8, 57.2] | 57.3 [54.0, 60.2] |
+| all | RANDOM | 51.4 [50.0, 53.2] | 52.6 [50.2, 55.0] | 54.4 [51.2, 57.0] | 57.3 [54.0, 60.2] |
+| all | INFOGAIN | 53.9 [51.5, 56.5] | 55.4 [52.6, 58.0] | 56.8 [53.9, 59.7] | 57.3 [54.0, 60.2] |
+
+Reviewed cases needed to reach the target (the written rules' score plus 80% of PASSIVE's gain at 300 cases, set per run), interpolated on log budget. Median over runs [central 95%]. A run already at the target at 30 cases counts as 30.
+
+| Rule family | Policy | Cases needed | PASSIVE's cases / this policy's | Same ratio on the mean curves | Runs needing fewer / at most half / more than PASSIVE | Runs at the target by 30 cases | Not reached |
+|---|---|---|---|---|---|---|---|
+| K2+K3 | PASSIVE | 194 [101, 229] | 1.00 [1.00, 1.00] | 1.00 | 0 / 0 / 0 | 0 | 0 |
+| K2+K3 | RANDOM | 197 [97, 230] | 0.98 [0.51, 1.88] | 0.98 | 93 / 4 / 107 | 0 | 0 |
+| K2+K3 | INFOGAIN | 83 [32, 152] | 2.26 [1.05, 5.04] | 2.31 | 195 / 132 / 5 | 5 | 0 |
+| K1 | PASSIVE | 131 [64, 204] | 1.00 [1.00, 1.00] | 1.00 | 0 / 0 / 0 | 1 | 0 |
+| K1 | RANDOM | 155 [80, 218] | 0.91 [0.50, 2.02] | 0.89 | 77 / 6 / 122 | 0 | 0 |
+| K1 | INFOGAIN | 44 [30, 102] | 3.02 [0.96, 6.09] | 2.95 | 191 / 155 / 9 | 54 | 0 |
+| K2 | PASSIVE | 198 [99, 228] | 1.00 [1.00, 1.00] | 1.00 | 0 / 0 / 0 | 0 | 0 |
+| K2 | RANDOM | 199 [98, 231] | 0.99 [0.51, 1.90] | 0.98 | 95 / 3 / 105 | 0 | 0 |
+| K2 | INFOGAIN | 85 [30, 161] | 2.22 [0.93, 5.26] | 2.26 | 194 / 134 / 6 | 8 | 0 |
+| K3 | PASSIVE | 136 [30, 250] | 1.00 [1.00, 1.00] | 1.00 | 0 / 0 / 0 | 29 | 0 |
+| K3 | RANDOM | 167 [30, 250] | 1.00 [0.12, 5.70] | 0.98 | 93 / 37 / 100 | 19 | 0 |
+| K3 | INFOGAIN | 52 [30, 231] | 1.79 [0.17, 7.39] | 3.16 | 145 / 86 / 46 | 56 | 0 |
+
+The experiment's own three seeds, K2 + K3 (seed 0 is the pool the model run uses):
+
+| Seed | Policy | 30 cases | 60 cases | 120 cases | 300 cases | Target | Cases needed | PASSIVE's / this policy's |
+|---|---|---|---|---|---|---|---|---|
+| 0 | PASSIVE | 52.1 | 54.9 | 67.3 | 74.8 | 69.8 | 164 | 1.00 |
+| 0 | RANDOM | 57.3 | 60.7 | 74.4 | 74.8 | 69.8 | 95 | 1.73 |
+| 0 | INFOGAIN | 63.4 | 71.6 | 76.4 | 74.8 | 69.8 | 52 | 3.18 |
+| 1 | PASSIVE | 50.1 | 55.2 | 64.1 | 73.9 | 69.1 | 192 | 1.00 |
+| 1 | RANDOM | 53.6 | 69.7 | 70.5 | 73.9 | 69.1 | 59 | 3.27 |
+| 1 | INFOGAIN | 65.7 | 72.2 | 72.4 | 73.9 | 69.1 | 44 | 4.41 |
+| 2 | PASSIVE | 54.8 | 57.6 | 63.5 | 74.7 | 69.7 | 200 | 1.00 |
+| 2 | RANDOM | 53.9 | 59.0 | 64.2 | 74.7 | 69.7 | 195 | 1.02 |
+| 2 | INFOGAIN | 63.3 | 71.3 | 70.5 | 74.7 | 69.7 | 52 | 3.81 |
+
+What this does and does not show:
+
+- For this learner, asking by expected information gain reaches the K2 + K3 target in a median of
+  83 reviewed cases against 194 for stream order: a median ratio of 2.26
+  (central 95% of runs 1.05 to 5.04). INFOGAIN needed fewer cases in 195 of 200 runs, at most
+  half in 132, and more in 5. So the "supported" bar (at most half) is reachable for an ideal
+  learner, and it is missed in about a third of runs even by one.
+- **Review-order luck is large, and the model run's interval does not include it.** RANDOM and
+  PASSIVE are two orders with no real difference between them, and their ratio still ranged from
+  0.51 to 1.88 over the central 95% of runs; in 4 of 200 runs RANDOM needed at most half PASSIVE's
+  cases. The model run's bootstrap resamples evaluation statements, not review orders, on one seed.
+  Read its headline beside its own PASSIVE against RANDOM ratio, and do not lean on a single seed.
+- K3 is outside the template families and the learner gets little of it (62 at 300 cases, from 50).
+  K4 stays at 50: this learner cannot ask about one municipality's exception.
+- The policies review the same number of lines per case (about 10), so the gain is not from longer
+  cases.
+- Nothing here says a language model with a memory can use the chosen cases. That is the model run.
 
 ## Changes after the first run
 

@@ -70,6 +70,43 @@ modal deploy mvw/modal_app.py        # Generator and train_lora only; the versio
 python -m mvw.serial --backend modal --family gemma --seed 0 --modes stated,verdict_only
 ```
 
+## The asking experiment (experiment 2), after stage 0
+
+Design and pre-registered analysis: `mvw/PLAN_ASK.md`. Same model, same memory code, no adapter:
+only the choice of which case the expert reviews differs (PASSIVE, RANDOM, UNCERTAIN, INFOGAIN).
+It needs the Tinker key and nothing else, trains nothing, and shares stage 0's response cache, so
+arm A's 709 answers are not fetched again. **Run it only after stage 0 has finished end to end.**
+
+```bash
+git checkout mvw-ask
+pytest tests/test_ask.py -q                     # 12 offline tests
+python -m mvw.ask --backend mock --seed 0       # the whole experiment on the mock model into mvw_dry/, under a minute
+
+# 1. look first: the call projection, then arm A's answers only (already in the cache after stage 0)
+python -m mvw.ask --backend tinker --family inkling --seed 0 --stop-after production
+#    It prints "calls_before_running" (calls per policy and mode) before any call, then "projection"
+#    (calls per hour, projected hours) and the written-rule gate.
+
+# 2. the run: verdict_only (all four policies), then stated (PASSIVE and INFOGAIN). It resumes like stage 0.
+python -m mvw.ask --backend tinker --family inkling --seed 0
+#    When both modes are done it writes mvw_results/inkling/seed0/ask/ASK_REPORT.md and prints it.
+
+python -m mvw.ask --backend tinker --family inkling --seed 0 --report-only     # the report again, from the rows on disk
+python -m mvw.ask_ideal --seeds 0-199           # optional, no model: the template learner's ceiling, about 6 minutes on 2 cores
+```
+
+Calls, both modes on seed 0: 5,787 exact for arm A, selection and evaluation, plus memory building,
+which was 3,019 on the mock (8,806 in all) and is at most 13,548. Per policy and mode: the table in
+`mvw/PLAN_ASK.md`. Rate limits and network errors: start the command again, or pass `--retries 5`.
+
+What to read: `ASK_REPORT.md` (the headline with its reading, budget to target for every policy,
+accuracy by budget and rule family, errors while learning, calls); per mode, `selection.json` (the
+order every policy chose in, reviewed cases and lines), `ask_rows.csv.gz`, `ask_cost.json`,
+`events.jsonl` and `memory/<policy>-<budget>/rules.md` and `notes.md`. The asking files are named
+`ask_*` so `python -m mvw.analyze` does not pick them up. A results folder refuses steps from another
+model: the mock writes to `mvw_dry/` for that reason. If the plan had to change, add a dated line
+under "Changes after the first run" in `mvw/PLAN_ASK.md`.
+
 ## What to read when it finishes
 
 - `mvw_results/report/REPORT.md`: P1 with its verdict, scope-balanced accuracy by kind, mode and arm

@@ -6,10 +6,9 @@ import math
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 
-from mvw import analyze, ask, ask_ideal, data, evalguard, rules
+from mvw import analyze, ask, ask_ideal, data, evalguard
 from mvw.ask_ideal import CUM, OVERALL, ROUNDS, Learner, budget_to, fixed_order, infogain_order, pools, reviewed_at
 from mvw.reviewer import review_case, visible
 from mvw.run import Run
