@@ -87,6 +87,57 @@ on them, which the generator and the stored method code already allow.
 - A killed evaluation is charged nothing: its entry and its cost are one write that did not happen.
 - `useradd swarm-sandbox` is tried when the hub is made; without it a numeric id nobody owns is used.
 
+## The acceptance rule since 21 December 2026: ordinary lines and two sealed blocks
+
+Written and committed before any method was scored on ordinary lines by this evaluator. The
+numbers below are fixed; if one proves a mistake, the first results stay on record beside the reason.
+
+The hole. The headline and the old acceptance rule scored only held-out lines in some rule's
+scope. A held-out line no rule covers was dropped (`mvw/analyze.py`), so a method that answered
+"the reviewer departs from the written rule" more freely gained on the scored lines and paid
+nothing for being wrong on the rest. Two explorers flagged it in their own findings (48, 80) and
+ex-design's control (claim 74, `price05`) showed the screen rewarding it.
+
+The choice: a guard, not a combined score. An ordinary line is a held-out line no planted rule
+covers (the data's `rule` is empty): the lines every pool drops, and the look-alike controls of
+standing exceptions, which only the K4 pool ever counted. Development seed 1000 has 616 of them
+(487 and 129) among its 4,097 held-out lines. On an ordinary line the written rule is the
+reviewer's verdict, so every answer but the written verdict is an error there: a wrong "changed"
+answer, or no answer. **A candidate is rejected unless, at every budget (30, 60, 120 and 300
+reviewed cases), its error on ordinary lines is no more than 1.0 percentage point above the
+trusted PASSIVE's on the same institutions**, as a mean over institutions; on the screen over the
+development institutions, on the sealed tier over each block's sealed seeds and over its contrary
+institutions, each on its own. K1 to K4 accuracy and the headline are computed exactly as before.
+
+Why a guard. A combined score is a price: whatever the weights, they are an exchange rate, and a
+method that gains more on the rule-covered lines than the weights charge for ordinary lines still
+comes out ahead. The weights then become the thing tuned against, and the number read as "cases
+needed" stops meaning what PLAN_ASK defined. A guard has no exchange rate: no gain in cases
+needed buys a wrong answer past the tolerance. What a hostile method can still take is the
+tolerance itself, 1 point, and no more.
+
+Why 1.0 point, and PASSIVE as the level. The right number of "changed" answers on ordinary lines
+is none. PASSIVE's rate is what the reviewers' own wrong verdicts produce in the reference learner
+under ordinary review, so only the excess over it is charged. One point is about six of an
+institution's roughly 600 ordinary lines, a fifth of the 5 points PLAN_V2 treats as a meaningful
+difference, and it is there to absorb sampling noise, not to license a trade. Said plainly: when
+this was chosen the brief already quoted three figures from ex-design's own test bed (wrong
+"changed" answers on line types with no rule: 0.03% INFOGAIN, 3.0% finding 48, 8.1% `price05`).
+They are not ledger results, and no score of this evaluator on ordinary lines had been computed.
+
+Replication. The sealed tier now has two blocks, each with its own 40 sealed seeds and its own 40
+institutions of contrary practice, all drawn afresh (none is an institution of the old sealed set,
+which five sealed runs had already touched). A finding is accepted only if both blocks confirm:
+in each, fewer cases than the best on contrary practice by more than 2 standard errors of the
+paired difference, not worse on the sealed seeds, and the guard holding on both sets. A method
+equal to the best passed the old fixed set about once in forty runs; it has to do that twice.
+
+The re-score, in this order, by the identity `lab`, each compared with the best accepted before
+it: PASSIVE, RANDOM, INFOGAIN, `balanced` (finding 48), `testlet_balanced` (finding 80),
+`clustered` (ex-bandit, claim 65), `price05` (the control of claim 74). RANDOM and `price05` are
+controls and are never published, whatever the verdict. Findings 48 and 80 were accepted under
+the old rule and are marked "pending re-score" by a `note` entry; old entries are never rewritten.
+
 ## For the coordinator
 
     git worktree add --detach /home/claude/swarm_hub/evaluator <commit>   # a checkout nobody edits

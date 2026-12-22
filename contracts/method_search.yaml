@@ -53,10 +53,23 @@ evaluator:
     seeds: "1000-1039"          # development institutions: the planted practice of mvw/rules.py, 40 data seeds
     limit_seconds: 300          # an agent needs this much budget left to start a screen evaluation
   sealed:
-    seeds: 40                   # sealed data seeds of the same practice, drawn from the evaluator's secret
-    contrary: 40                # institutions with contrary practice (swarm/contrary.py), drawn from the same secret
-    limit_seconds: 600
+    blocks: 2                   # sealed blocks; every one must confirm (see `release`). Each block has its own institutions:
+    seeds: 40                   # per block, sealed data seeds of the same practice, drawn from the evaluator's secret
+    contrary: 40                # per block, institutions with contrary practice (swarm/contrary.py), its own draw
+    limit_seconds: 1200         # twice the old 600, for twice the institutions
     attempts_per_claim: 3       # every sealed answer leaks a little; a claim gets this many
+  # The guard on ordinary lines. Decided on 21 December 2026 and committed before any method was
+  # scored on ordinary lines by this evaluator; not to be tuned after scores are seen.
+  # An ordinary line is a held-out line no planted rule covers (the data's `rule` is empty): the
+  # lines every accuracy pool drops, and the look-alike controls of standing exceptions. On such a
+  # line the written rule is the reviewer's verdict. Its error is a wrong "changed" answer (the
+  # opposite verdict) or no answer. A candidate is rejected unless, at every budget (30, 60, 120
+  # and 300 reviewed cases), its error on ordinary lines, as a mean over the institutions of a set,
+  # is no more than `tolerance_points` percentage points above the trusted PASSIVE's on the same
+  # institutions. Sets: the development institutions (screen), and each block's sealed seeds and
+  # its contrary institutions, each set on its own (sealed).
+  ordinary:
+    tolerance_points: 1.0       # absolute, in percentage points of ordinary lines
 
 budget:                         # evaluation-seconds, all recorded in the ledger as `budget` entries
   grant_seconds: 3600           # what `python -m swarm.hub grant <agent>` gives
@@ -65,6 +78,9 @@ budget:                         # evaluation-seconds, all recorded in the ledger
 
 release: >
   A finding exists only as a ledger entry made from an `evaluation` entry of the sealed tier.
-  It is accepted only if, on the institutions with contrary practice, it needs fewer reviewed
-  cases than the best accepted finding by more than the seed noise, and on the sealed seeds it is
-  not worse by more than the seed noise. Screen results never make a finding.
+  It is accepted only if every sealed block confirms it. A block confirms when, on that block's
+  institutions with contrary practice, the method needs fewer reviewed cases than the best
+  accepted finding by more than the seed noise; on that block's sealed seeds it is not worse by
+  more than the seed noise; and the guard on ordinary lines holds on both of the block's sets at
+  every budget. The guard is not a price: no gain in reviewed cases makes up for failing it.
+  Screen results never make a finding.
