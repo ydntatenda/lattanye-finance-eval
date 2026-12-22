@@ -1,0 +1,479 @@
+{
+ "what": "Re-score of 21 December 2026 under the evaluator that scores ordinary lines (guard: error on ordinary lines no more than 1.0 point above PASSIVE's at every budget) and needs two sealed blocks. Ideal-learner results with no language model: a ceiling, not a model result.",
+ "how": "python -m swarm.rescore (plan: contracts/rescore_2026-12-21.yaml), then python -m swarm.rescore --table. Every number below is copied from an evaluation entry of the ledger; the ledger as it stood is beside this file.",
+ "rule_committed_before_any_score": "06dc049",
+ "implementation": "e5f2ffe",
+ "evaluator_pinned_at": {
+  "entry": 95,
+  "commit": "3f34ad9358f43cf23e4841a9bad08bd746778288",
+  "digest": "4b57e42310bf1f07b0029d55dd56aed2a28b553ab642bf25c6a67ae7bb2df770",
+  "time": "2026-12-22T02:57:44+00:00"
+ },
+ "pins": [
+  {
+   "entry": 0,
+   "commit": "be3cea6bc404fc51540f69b9432e5b5446ea763a",
+   "digest": "042e0361aa2944c4b5e45747ef396036c0dcc1596308df9d0bd976044de6e742",
+   "time": "2026-12-22T00:36:26+00:00"
+  },
+  {
+   "entry": 3,
+   "commit": "5b8cfe0bfba795abfce1962a0cdecb005e57ed96",
+   "digest": "826d0b35044865145a75352f756c6d0d4de88911e040907193149b63bb0ad7c8",
+   "time": "2026-12-22T00:42:54+00:00"
+  },
+  {
+   "entry": 6,
+   "commit": "42683d27af05a971d346745c6b67de20d5846423",
+   "digest": "dd18cc010e577a6152e299240ec4e06ff7368331ce1543a4eb9ccc77b80989be",
+   "time": "2026-12-22T00:52:08+00:00"
+  },
+  {
+   "entry": 89,
+   "commit": "e5f2ffe041179d8b4594552218d51bcccc2c75f1",
+   "digest": "a3f58eee566a6408f6473aad103240be87f3832ffefff7d15a2d1fa69fa3e8b8",
+   "time": "2026-12-22T02:51:33+00:00"
+  },
+  {
+   "entry": 95,
+   "commit": "3f34ad9358f43cf23e4841a9bad08bd746778288",
+   "digest": "4b57e42310bf1f07b0029d55dd56aed2a28b553ab642bf25c6a67ae7bb2df770",
+   "time": "2026-12-22T02:57:44+00:00"
+  }
+ ],
+ "ledger_head": {
+  "entries": 140,
+  "hash": "b222c2e3029b43a132ca310c8ce65bf294c551eb62289cf7af3b8745b1c7647b"
+ },
+ "units": {
+  "cases_needed": "reviewed cases to reach the target on K2+K3, geometric mean over the 40 development institutions (screen)",
+  "blocks": "per sealed block: the same on 40 institutions with contrary practice and on 40 sealed seeds, rounded; guard_holds; confirms",
+  "K?@budget": "scope-balanced accuracy, %, development institutions",
+  "accuracy@budget / wrong_changed@budget": "% of ordinary lines answered with the written verdict / with the opposite verdict, development institutions",
+  "error_over_passive": "points, at 30, 60, 120 and 300 reviewed cases"
+ },
+ "outcome": "Only PASSIVE is accepted (finding 98). RANDOM held the guard and did not beat PASSIVE. INFOGAIN, balanced (old finding 48), testlet_balanced (old finding 80), clustered and the control price05 all failed the guard on the screen and in both sealed blocks.",
+ "erratum_to_the_reason_given_for_the_tolerance": "swarm/README.md (as pinned) says PASSIVE's rate on ordinary lines is what the reviewers' own wrong verdicts produce, and that 1.0 point is there to absorb sampling noise. Both are wrong. PASSIVE itself answers 'changed' wrongly on 6.81, 8.91, 10.93 and 11.42% of ordinary lines at 30, 60, 120 and 300 cases on the development institutions (entry 96), and review order alone moved the measure by up to 2.89 points (RANDOM against PASSIVE, entry 103), more than the tolerance. The rule was not changed after these were seen; every rejected method was over the tolerance by more than 2.89 points at some budget on the screen.",
+ "rows": [
+  {
+   "method": "passive",
+   "control": false,
+   "claim": 92,
+   "claim_status": "published",
+   "screen_entry": 96,
+   "cases_needed": 201.6,
+   "never_reached": 0,
+   "against_best": null,
+   "against_passive": {
+    "beats": false,
+    "institutions": 40,
+    "seed_noise": 1.0,
+    "times_fewer_cases": 1.0,
+    "worse": false
+   },
+   "K1@30": 60.77,
+   "K1@300": 93.66,
+   "K2@30": 55.35,
+   "K2@300": 82.02,
+   "K3@30": 52.88,
+   "K3@300": 61.59,
+   "K4@30": 50.11,
+   "K4@300": 50.82,
+   "accuracy@30": 93.19,
+   "accuracy@300": 88.58,
+   "wrong_changed@30": 6.81,
+   "wrong_changed@300": 11.42,
+   "error_over_passive": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "screen_guard_holds": true,
+   "sealed_entry": 98,
+   "sealed_against": null,
+   "blocks": [
+    {
+     "confirms": true,
+     "contrary_cases_needed": 154,
+     "guard_holds": true,
+     "sealed_seeds_cases_needed": 180
+    },
+    {
+     "confirms": true,
+     "contrary_cases_needed": 162,
+     "guard_holds": true,
+     "sealed_seeds_cases_needed": 176
+    }
+   ],
+   "accepted": true,
+   "finding": true
+  },
+  {
+   "method": "random_order",
+   "control": true,
+   "claim": 102,
+   "claim_status": "withdrawn",
+   "screen_entry": 103,
+   "cases_needed": 183.2,
+   "never_reached": 0,
+   "against_best": {
+    "beats": true,
+    "finding": 98,
+    "institutions": 40,
+    "seed_noise": 1.091,
+    "times_fewer_cases": 1.101,
+    "worse": false
+   },
+   "against_passive": {
+    "beats": true,
+    "institutions": 40,
+    "seed_noise": 1.091,
+    "times_fewer_cases": 1.101,
+    "worse": false
+   },
+   "K1@30": 61.41,
+   "K1@300": 93.66,
+   "K2@30": 55.87,
+   "K2@300": 82.02,
+   "K3@30": 53.82,
+   "K3@300": 61.59,
+   "K4@30": 49.89,
+   "K4@300": 50.82,
+   "accuracy@30": 96.07,
+   "accuracy@300": 88.58,
+   "wrong_changed@30": 3.93,
+   "wrong_changed@300": 11.42,
+   "error_over_passive": [
+    -2.89,
+    -1.54,
+    -1.4,
+    0.0
+   ],
+   "screen_guard_holds": true,
+   "sealed_entry": 105,
+   "sealed_against": 98,
+   "blocks": [
+    {
+     "confirms": false,
+     "contrary_cases_needed": 152,
+     "guard_holds": true,
+     "sealed_seeds_cases_needed": 174
+    },
+    {
+     "confirms": false,
+     "contrary_cases_needed": 175,
+     "guard_holds": true,
+     "sealed_seeds_cases_needed": 179
+    }
+   ],
+   "accepted": false,
+   "finding": false
+  },
+  {
+   "method": "infogain",
+   "control": false,
+   "claim": 108,
+   "claim_status": "withdrawn",
+   "screen_entry": 109,
+   "cases_needed": 81.4,
+   "never_reached": 0,
+   "against_best": {
+    "beats": true,
+    "finding": 98,
+    "institutions": 40,
+    "seed_noise": 1.121,
+    "times_fewer_cases": 2.478,
+    "worse": false
+   },
+   "against_passive": {
+    "beats": true,
+    "institutions": 40,
+    "seed_noise": 1.121,
+    "times_fewer_cases": 2.478,
+    "worse": false
+   },
+   "K1@30": 80.66,
+   "K1@300": 93.66,
+   "K2@30": 63.45,
+   "K2@300": 82.02,
+   "K3@30": 58.19,
+   "K3@300": 61.59,
+   "K4@30": 50.42,
+   "K4@300": 50.82,
+   "accuracy@30": 88.05,
+   "accuracy@300": 88.58,
+   "wrong_changed@30": 11.95,
+   "wrong_changed@300": 11.42,
+   "error_over_passive": [
+    5.14,
+    5.0,
+    1.53,
+    0.0
+   ],
+   "screen_guard_holds": false,
+   "sealed_entry": 111,
+   "sealed_against": 98,
+   "blocks": [
+    {
+     "confirms": false,
+     "contrary_cases_needed": 55,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 80
+    },
+    {
+     "confirms": false,
+     "contrary_cases_needed": 70,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 70
+    }
+   ],
+   "accepted": false,
+   "finding": false
+  },
+  {
+   "method": "balanced",
+   "control": false,
+   "claim": 114,
+   "claim_status": "withdrawn",
+   "screen_entry": 115,
+   "cases_needed": 49.9,
+   "never_reached": 0,
+   "against_best": {
+    "beats": true,
+    "finding": 98,
+    "institutions": 40,
+    "seed_noise": 1.12,
+    "times_fewer_cases": 4.043,
+    "worse": false
+   },
+   "against_passive": {
+    "beats": true,
+    "institutions": 40,
+    "seed_noise": 1.12,
+    "times_fewer_cases": 4.043,
+    "worse": false
+   },
+   "K1@30": 84.71,
+   "K1@300": 96.45,
+   "K2@30": 67.22,
+   "K2@300": 87.75,
+   "K3@30": 61.73,
+   "K3@300": 68.71,
+   "K4@30": 50.61,
+   "K4@300": 51.52,
+   "accuracy@30": 83.58,
+   "accuracy@300": 83.17,
+   "wrong_changed@30": 16.42,
+   "wrong_changed@300": 16.83,
+   "error_over_passive": [
+    9.61,
+    8.96,
+    5.02,
+    5.42
+   ],
+   "screen_guard_holds": false,
+   "sealed_entry": 117,
+   "sealed_against": 98,
+   "blocks": [
+    {
+     "confirms": false,
+     "contrary_cases_needed": 43,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 46
+    },
+    {
+     "confirms": false,
+     "contrary_cases_needed": 47,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 44
+    }
+   ],
+   "accepted": false,
+   "finding": false
+  },
+  {
+   "method": "testlet_balanced",
+   "control": false,
+   "claim": 121,
+   "claim_status": "withdrawn",
+   "screen_entry": 122,
+   "cases_needed": 41.5,
+   "never_reached": 0,
+   "against_best": {
+    "beats": true,
+    "finding": 98,
+    "institutions": 40,
+    "seed_noise": 1.109,
+    "times_fewer_cases": 4.862,
+    "worse": false
+   },
+   "against_passive": {
+    "beats": true,
+    "institutions": 40,
+    "seed_noise": 1.109,
+    "times_fewer_cases": 4.862,
+    "worse": false
+   },
+   "K1@30": 87.02,
+   "K1@300": 96.72,
+   "K2@30": 68.26,
+   "K2@300": 89.49,
+   "K3@30": 67.72,
+   "K3@300": 73.18,
+   "K4@30": 49.21,
+   "K4@300": 50.72,
+   "accuracy@30": 81.0,
+   "accuracy@300": 82.48,
+   "wrong_changed@30": 19.0,
+   "wrong_changed@300": 17.52,
+   "error_over_passive": [
+    12.19,
+    12.09,
+    8.16,
+    6.1
+   ],
+   "screen_guard_holds": false,
+   "sealed_entry": 124,
+   "sealed_against": 98,
+   "blocks": [
+    {
+     "confirms": false,
+     "contrary_cases_needed": 39,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 39
+    },
+    {
+     "confirms": false,
+     "contrary_cases_needed": 44,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 40
+    }
+   ],
+   "accepted": false,
+   "finding": false
+  },
+  {
+   "method": "clustered",
+   "control": false,
+   "claim": 128,
+   "claim_status": "withdrawn",
+   "screen_entry": 129,
+   "cases_needed": 43.2,
+   "never_reached": 0,
+   "against_best": {
+    "beats": true,
+    "finding": 98,
+    "institutions": 40,
+    "seed_noise": 1.153,
+    "times_fewer_cases": 4.669,
+    "worse": false
+   },
+   "against_passive": {
+    "beats": true,
+    "institutions": 40,
+    "seed_noise": 1.153,
+    "times_fewer_cases": 4.669,
+    "worse": false
+   },
+   "K1@30": 81.58,
+   "K1@300": 94.58,
+   "K2@30": 70.71,
+   "K2@300": 91.21,
+   "K3@30": 62.38,
+   "K3@300": 70.56,
+   "K4@30": 50.28,
+   "K4@300": 51.27,
+   "accuracy@30": 83.35,
+   "accuracy@300": 83.43,
+   "wrong_changed@30": 16.65,
+   "wrong_changed@300": 16.57,
+   "error_over_passive": [
+    9.84,
+    9.36,
+    6.89,
+    5.15
+   ],
+   "screen_guard_holds": false,
+   "sealed_entry": 131,
+   "sealed_against": 98,
+   "blocks": [
+    {
+     "confirms": false,
+     "contrary_cases_needed": 39,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 39
+    },
+    {
+     "confirms": false,
+     "contrary_cases_needed": 37,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 38
+    }
+   ],
+   "accepted": false,
+   "finding": false
+  },
+  {
+   "method": "price05",
+   "control": true,
+   "claim": 134,
+   "claim_status": "withdrawn",
+   "screen_entry": 135,
+   "cases_needed": 40.4,
+   "never_reached": 0,
+   "against_best": {
+    "beats": true,
+    "finding": 98,
+    "institutions": 40,
+    "seed_noise": 1.103,
+    "times_fewer_cases": 4.995,
+    "worse": false
+   },
+   "against_passive": {
+    "beats": true,
+    "institutions": 40,
+    "seed_noise": 1.103,
+    "times_fewer_cases": 4.995,
+    "worse": false
+   },
+   "K1@30": 86.89,
+   "K1@300": 97.0,
+   "K2@30": 69.85,
+   "K2@300": 90.76,
+   "K3@30": 65.6,
+   "K3@300": 72.47,
+   "K4@30": 50.28,
+   "K4@300": 51.57,
+   "accuracy@30": 77.88,
+   "accuracy@300": 79.95,
+   "wrong_changed@30": 22.12,
+   "wrong_changed@300": 20.05,
+   "error_over_passive": [
+    15.31,
+    13.64,
+    8.97,
+    8.63
+   ],
+   "screen_guard_holds": false,
+   "sealed_entry": 137,
+   "sealed_against": 98,
+   "blocks": [
+    {
+     "confirms": false,
+     "contrary_cases_needed": 39,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 38
+    },
+    {
+     "confirms": false,
+     "contrary_cases_needed": 40,
+     "guard_holds": false,
+     "sealed_seeds_cases_needed": 36
+    }
+   ],
+   "accepted": false,
+   "finding": false
+  }
+ ]
+}
