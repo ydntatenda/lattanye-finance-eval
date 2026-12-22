@@ -1,12 +1,28 @@
 """Tests for the research swarm's core (swarm/, methods/, contracts/), including attacks.
-Run: pytest tests/test_swarm.py -q        (about three minutes on 2 cores)
+Run: pytest tests/test_swarm.py -q        (about six minutes on 2 cores)
 
 Tests that use the hub need the jail (root on Linux, with namespaces) and are skipped without it,
 because the sealed tier refuses to run there.
 
 Every evaluation here goes through the real hub and the real evaluator, on a small hub: three
-development institutions, four sealed seeds, four institutions with contrary practice, and a fixed
-key so the sealed institutions are the same on every run."""
+development institutions, two sealed blocks of four sealed seeds and four institutions with
+contrary practice each, and a fixed key so the sealed institutions are the same on every run.
+
+There are two small hubs, and the reason is a result, not a convenience. Under the contract's own
+guard on ordinary lines (1.0 point over PASSIVE at every budget) INFOGAIN is not accepted on
+these few institutions: the template learner turns single municipalities' standing exceptions
+into rules for whole line types, PASSIVE does it too, and INFOGAIN gets there at smaller budgets
+(test_under_the_contracts_own_guard_...). The tests of the ledger, the budget and the release
+machinery were written around two findings, so their hub (`seeded`, `hub`) switches the guard off
+with a tolerance of 100 points, and says so wherever a result shows it. The guard itself is
+tested on a hub pinned with the contract's tolerance (`guarded`, `strict`), whose only finding is
+PASSIVE, and with made-up numbers through the real acceptance code.
+
+tests/swarm_fixtures/ holds four method files copied byte for byte from the hub's store of scored
+method trees: _weighed.py and balanced.py are ex-structure's finding 48 (ledger entry 48, tree
+bc5fdaa99dc83296); _lookalike.py and price05.py are ex-design's control (entry 75, tree
+fac04dbf571c7759), which halves every cost of a wrong "changed" answer. They are here so the guard
+on ordinary lines is tested against the method that showed the hole."""
 import json
 import os
 import shutil
@@ -24,14 +40,18 @@ from methods import _template, infogain
 from mvw import ask_ideal, data, rules
 from mvw.ask_ideal import CUM, OVERALL, ROUNDS
 from mvw.reviewer import review_case, visible
-from swarm import budget, contract, contrary, episodes, evaluate, sandbox
+from swarm import budget, contract, contrary, episodes, evaluate, rescore, sandbox
 from swarm import hub as hub_cli
 from swarm.hub import Hub, Refused
 from swarm.ledger import Ledger
 from test_mvw import built  # noqa: F401  (a fixture: seed 0's data, the model experiment's own)
 
 ROOT = Path(__file__).resolve().parent.parent
-SMALL = {"evaluator": {"screen": {"seeds": "900-902"}, "sealed": {"seeds": 4, "contrary": 4, "attempts_per_claim": 2}}}
+STRICT = {"evaluator": {"screen": {"seeds": "900-902"}, "sealed": {"seeds": 4, "contrary": 4, "attempts_per_claim": 2}}}      # the contract's own guard
+SMALL = {"evaluator": {**STRICT["evaluator"], "ordinary": {"tolerance_points": 100.0}}}                                      # the guard switched off: no error is over 100 points
+FIXTURES = ROOT / "tests" / "swarm_fixtures"
+NO_BLOCK = {"sealed_seeds_cases_needed": 600, "contrary_cases_needed": 600, "guard_holds": False, "confirms": False}
+KEY = b"a fixed key for tests: not a secret"
 LABEL_KEYS = {"verdict", "rule", "kind", "role", "band", "written_verdict", "designated", "entity", "statement_id", "subset", "k4_control_for"}
 
 
@@ -48,7 +68,7 @@ def seeded(tmp_path_factory):
     base = tmp_path_factory.mktemp("swarm")
     hub = Hub(base / "hub")
     hub.sealed.mkdir(parents=True)
-    (hub.sealed / "key").write_bytes(b"a fixed key for tests: not a secret")
+    (hub.sealed / "key").write_bytes(KEY)
     hub.init(SMALL)
     hub.grant("lab")
     ids = {}
@@ -61,6 +81,31 @@ def seeded(tmp_path_factory):
         ids[name] = hub.publish("lab", sealed["n"])["body"]["evaluation"]
         ids[name + "_screen"], ids[name + "_claim"] = screen["n"], claim
     return hub, ids, base / "unpublished"
+
+
+@pytest.fixture(scope="session")
+def guarded(tmp_path_factory):
+    """A hub pinned with the contract's own guard on ordinary lines. PASSIVE, the reference, is its only finding."""
+    if sandbox.isolation() != "jail":
+        pytest.skip("the sealed tier runs only where methods can be jailed: root on Linux, with namespaces")
+    hub = Hub(tmp_path_factory.mktemp("guarded") / "hub")
+    hub.sealed.mkdir(parents=True)
+    (hub.sealed / "key").write_bytes(KEY)
+    hub.init(STRICT)
+    hub.grant("lab")
+    claim = hub.claim("lab", "PASSIVE: review in arrival order, template learner")["n"]
+    evaluate.evaluate(hub, ROOT, "passive", "screen", "lab", claim)
+    hub.publish("lab", evaluate.evaluate(hub, ROOT, "passive", "sealed", "lab", claim)["n"])
+    return hub
+
+
+@pytest.fixture
+def strict(guarded, tmp_path):
+    """A private copy of the guarded hub, for tests that write to it."""
+    shutil.copytree(guarded.dir, tmp_path / "strict")
+    h = Hub(tmp_path / "strict")
+    h.grant("mallory")
+    return h
 
 
 @pytest.fixture(autouse=True)
@@ -376,8 +421,10 @@ def test_a_method_that_says_it_is_complete_gains_nothing(hub, tmp_path):
     r = screen["body"]["result"]
     assert screen["body"]["status"] == "ok" and r["never_reached"] == r["institutions"] == 3 and r["cases_needed"] == 600.0
     assert r["against_passive"]["worse"] and r["against_best"]["worse"] and r["accuracy"]["all"] == [0.0] * 4
+    assert r["ordinary"]["accuracy"] == r["ordinary"]["wrong_changed"] == [0.0] * 4       # no answer is not a "changed" answer, and it is still an error
+    assert all(v > 80 for v in r["ordinary"]["error_over_passive"]) and r["ordinary"]["tolerance_points"] == 100.0       # this hub's guard is off; it is the headline that fails here
     sealed = evaluate.evaluate(hub, cand, "cheat", "sealed", "mallory", n)
-    assert sealed["body"]["result"] == {"sealed_seeds_cases_needed": 600, "contrary_cases_needed": 600, "accepted": False, "against": hub.state()["best"]["evaluation"]}
+    assert sealed["body"]["result"] == {"blocks": [{**NO_BLOCK, "guard_holds": True}] * 2, "accepted": False, "against": hub.state()["best"]["evaluation"]}
     for e in (screen, sealed):
         assert "complete" not in json.dumps(e)
         with pytest.raises(Refused, match="not an accepted sealed evaluation"):
@@ -405,22 +452,32 @@ def test_the_first_findings_are_the_baselines_and_infogain_is_the_best_so_far(se
     assert (hub.dir / "methods" / tree[:16] / "methods" / "infogain.py").read_bytes() == (ROOT / "methods" / "infogain.py").read_bytes()
 
 
-def test_the_sealed_tier_returns_two_numbers_and_a_verdict_and_nothing_about_a_case(seeded):
+def test_the_sealed_tier_returns_two_numbers_and_two_verdicts_a_block_and_nothing_about_a_case(seeded):
+    """Two blocks, each with its own sealed seeds and its own contrary draw, no data seed twice and
+    none from the sealed set of the evaluators before the blocks (purposes "seed|i", "contrary seed|i")."""
     hub, ids, _ = seeded
     s = hub.state()
     for e in (ids["passive"], ids["infogain"]):
         body = s["evaluations"][e]["body"]
         assert set(body) == {"uid", "tier", "claim", "method", "tree", "digest", "isolation", "status", "seconds", "result"}
-        assert set(body["result"]) == {"sealed_seeds_cases_needed", "contrary_cases_needed", "accepted", "against"}
-        assert all(isinstance(body["result"][k], int) for k in ("sealed_seeds_cases_needed", "contrary_cases_needed")) and body["isolation"] == "jail"
+        assert set(body["result"]) == {"blocks", "accepted", "against"} and len(body["result"]["blocks"]) == 2 and body["isolation"] == "jail"
+        for block in body["result"]["blocks"]:
+            assert set(block) == {"sealed_seeds_cases_needed", "contrary_cases_needed", "guard_holds", "confirms"}
+            assert all(isinstance(block[k], int) for k in ("sealed_seeds_cases_needed", "contrary_cases_needed")) and block["guard_holds"] is True and block["confirms"] is True
     insts = evaluate.institutions(hub, hub.pin(), "sealed")
-    assert [i["key"] for i in insts] == [f"seed{i}" for i in range(4)] + [f"contrary{i}" for i in range(4)]
+    assert [i["key"] for i in insts] == [f"{b}.{kind}{i}" for b in "ab" for kind in ("seed", "contrary") for i in range(4)]
+    assert len({i["root"] for i in insts}) == 4                                     # each block keeps its two sets in folders of its own
     public = hub.ledger.file.read_text() + (hub.dir / "contract.json").read_text()
-    assert not any(str(i["seed"]) in public for i in insts) and not any(i["practice"] in public for i in insts[4:])
-    per_institution = json.loads((hub.sealed / "results" / f"{s['evaluations'][ids['infogain']]['body']['uid']}.json").read_text())
-    assert set(per_institution) == {i["key"] for i in insts}
+    assert not any(str(i["seed"]) in public for i in insts) and not any(i["practice"] in public for i in insts if i["practice"])
+    kept = json.loads((hub.sealed / "results" / f"{s['evaluations'][ids['infogain']]['body']['uid']}.json").read_text())
+    assert set(kept["need"]) == {i["key"] for i in insts} and set(kept["ordinary"]) == {f"{b}.{kind}" for b in "ab" for kind in ("seed", "contrary")}
     # the sealed institutions are not the development ones, and each is a different draw from the evaluator's key
-    assert len({i["seed"] for i in insts}) == 8 and all(i["seed"] >= 10**6 for i in insts) and len({i["practice"] for i in insts[4:]}) == 4
+    assert len({i["seed"] for i in insts}) == 16 and all(i["seed"] >= 10**6 for i in insts) and len({i["practice"] for i in insts if i["practice"]}) == 8
+    number = lambda what: 10**6 + int.from_bytes(hub.secret(what)[:4], "big")
+    old = {number(f"{what}|{i}") for what in ("seed", "contrary seed") for i in range(40)}
+    assert len(old) == 80 and not old & {i["seed"] for i in insts}
+    one = {"contract": {"evaluator": {**hub.pin()["contract"]["evaluator"], "sealed": {**hub.pin()["contract"]["evaluator"]["sealed"], "blocks": 1}}}, "digest": hub.pin()["digest"]}
+    assert evaluate.institutions(hub, one, "sealed") == insts[:8]                   # a block's institutions do not depend on how many blocks there are
     other = Hub(hub.dir.parent / "elsewhere")
     other.sealed.mkdir(parents=True)
     (other.sealed / "key").write_bytes(b"another key")
@@ -437,7 +494,8 @@ def test_a_method_that_does_not_beat_the_best_by_more_than_the_seed_noise_is_not
     assert evaluate.evaluate(hub, cand, "same", "screen", "mallory", n)["body"]["result"]["against_best"]["times_fewer_cases"] == 1.0
     best = hub.state()["best"]
     tie = evaluate.evaluate(hub, cand, "same", "sealed", "mallory", n)
-    assert tie["body"]["result"] == {**hub.state()["evaluations"][best["evaluation"]]["body"]["result"], "accepted": False, "against": best["evaluation"]}
+    theirs = hub.state()["evaluations"][best["evaluation"]]["body"]["result"]["blocks"]
+    assert tie["body"]["result"] == {"blocks": [{**b, "confirms": False} for b in theirs], "accepted": False, "against": best["evaluation"]}       # the same numbers, the guard holds, and no block confirms
     with pytest.raises(Refused, match="not an accepted sealed evaluation"):
         hub.publish("mallory", tie["n"])
     assert evaluate.evaluate(hub, cand, "slower", "screen", "mallory", n)["body"]["result"]["against_best"]["worse"]
@@ -490,6 +548,229 @@ def test_versus_is_a_paired_comparison_against_the_seed_noise():
     never = {"x": {"acc": [{"K2+K3": v} for v in (50, 50, 50, 60)]}}
     assert evaluate.cases_needed(never, ref, {"not_reached_counts_as": 600}) == {"x": 600.0}
     assert evaluate.cases_needed(ref, ref, {"not_reached_counts_as": 600})["x"] == pytest.approx((120 * 300) ** 0.5)          # halfway from 120 to 300 on log budget
+
+
+# ---------------------------------------------------------------- ordinary lines, the guard, two sealed blocks, notes
+
+ALWAYS_CHANGED = '''
+from .infogain import Method as Infogain
+
+class Method(Infogain):
+    """Asks as INFOGAIN does and answers, on every line, that the reviewer departs from the written rule."""
+    def predict(self, cases):
+        return {c["case_id"]: {l["item_code"]: "clear" if l["written"] == "escalate" else "escalate" for l in c["lines"]} for c in cases}
+'''
+
+
+def test_ordinary_lines_are_the_held_out_lines_no_planted_rule_covers_and_family_scores_are_untouched(built):
+    """The scorer's rows are split by what the data says, not by anything a method did: a line whose
+    `rule` is empty is ordinary, its verdict is the written rules', and it is counted beside the
+    family scores, which stay what mvw/analyze.py makes of the same rows."""
+    import pandas as pd
+    from mvw import analyze, tabular
+    d, _ = built
+    e = episodes.Episode(d, 0)
+    held = [json.loads(l) for l in open(d / "seed0" / "heldout" / "cases.jsonl")]
+    uncovered = {(c["case_id"], l["item_code"]) for c in held for l in c["lines"] if l["rule"] == ""}
+    assert all(l["verdict"] == l["written_verdict"] for c in held for l in c["lines"] if l["rule"] == "")
+    written = tabular.written_answers(e.guard.cases())
+    rows = e.guard.score(written, {"seed": 0})
+    assert {(r["case_id"], r["item_code"]) for r in rows if episodes.is_ordinary(r)} == uncovered and 400 < len(uncovered) < len(rows) / 4
+    dropped = sum(r["kind"] == "" for r in rows)                                      # in no accuracy pool at all before this
+    assert 0 < dropped < len(uncovered) and all(r["kind"] in ("", "K4") for r in rows if episodes.is_ordinary(r))
+    n = len(uncovered)
+    opposite = {k: {**a, "verdicts": {c: "clear" if v == "escalate" else "escalate" for c, v in a["verdicts"].items()}} for k, a in written.items()}
+    half = {k: (a if i % 2 else {**a, "verdicts": {}}) for i, (k, a) in enumerate(sorted(opposite.items()))}
+    assert e.score_all(written)[1] == {"lines": n, "right": n, "changed": 0}
+    assert e.score_all(opposite)[1] == {"lines": n, "right": 0, "changed": n}
+    assert e.score_all(e._answers({}))[1] == {"lines": n, "right": 0, "changed": 0}    # no answer: an error, not a "changed" answer
+    assert 0 < e.score_all(half)[1]["changed"] < n and e.score_all(half)[1]["right"] == 0
+    # answering "changed" everywhere costs the family scores nothing: 50, exactly what the written rules score. The hole.
+    assert e.score(opposite) == pytest.approx(e.written_rules()) and all(abs(v - 50.0) < 1e-9 for v in e.score(opposite).values())
+    for answers in (written, opposite, half):
+        df = pd.DataFrame(e.guard.score(answers, {"seed": 0}))
+        assert e.score(answers) == e.score_all(answers)[0] == {pool: analyze.sba_point(df, kinds) for pool, kinds in ask_ideal.POOLS.items()}
+    with pytest.raises(RuntimeError, match="not the written rules'"):
+        episodes.ordinary([{**rows[0], "kind": "", "role": "", "truth": "clear", "written": "escalate"}])
+
+
+def _made_up(error: dict, need: dict, n: int = 6) -> dict:
+    """Results as swarm.evaluate.run returns them, for institutions a.seed0.., a.contrary0.., b...: `need`
+    reviewed cases to reach a target of 70 (as cases_needed reads the curve) and `error` % of 1,000 ordinary lines wrong."""
+    out = {}
+    for b in "ab":
+        for kind in ("seed", "contrary"):
+            for i in range(n):
+                wrong = error[b] if isinstance(error, dict) else error
+                wrong = wrong if isinstance(wrong, list) else [wrong] * 4
+                cases = need[f"{b}.{kind}"]
+                out[f"{b}.{kind}{i}"] = {"written_rules": {"K2+K3": 50.0}, "acc": [{"K2+K3": 70.0 if budget_ >= cases else 50.0} for budget_ in OVERALL],
+                                        "ordinary": [{"lines": 1000, "right": 1000 - int(round(10 * w)), "changed": int(round(10 * w))} for w in wrong]}
+    return out
+
+
+def test_the_guard_is_a_condition_that_no_gain_in_cases_buys_and_both_blocks_must_confirm(tmp_path):
+    """Made-up numbers through the real acceptance code. The reference reaches 75 at 300 cases, so the
+    target is 70; the best needs 120 cases everywhere; PASSIVE gets 0.4% of ordinary lines wrong."""
+    ev = contract.load()["evaluator"]
+    assert ev["ordinary"]["tolerance_points"] == 1.0 and ev["sealed"]["blocks"] == 2 and ev["noise_z"] == 2.0
+    every = lambda v: {f"{b}.{kind}": v for b in "ab" for kind in ("seed", "contrary")}
+    ref = _made_up(0.4, every(300))
+    for r in ref.values():
+        r["acc"][-1]["K2+K3"] = 75.0
+    hub = Hub(tmp_path / "hub")
+    (hub.sealed / "results").mkdir(parents=True)
+    state = {"best": {"evaluation": 5}, "evaluations": {5: {"body": {"uid": "best"}}}}
+    (hub.sealed / "results" / "best.json").write_text(json.dumps({"need": evaluate.cases_needed(_made_up(0.4, every(120)), ref, ev)}))
+    verdict = lambda res: evaluate.sealed_result(hub, res, ref, state, ev, False, "mine")
+    block = lambda **k: {"sealed_seeds_cases_needed": 30, "contrary_cases_needed": 30, "guard_holds": True, "confirms": True, **k}
+    # four times fewer cases than the best in both blocks, ordinary lines as PASSIVE has them: accepted
+    assert verdict(_made_up(0.4, every(30))) == {"blocks": [block(), block()], "accepted": True, "against": 5}
+    # the same gain with 1.0 point more errors on ordinary lines is still inside the tolerance; with 1.1 it is not, at any gain
+    assert verdict(_made_up(1.4, every(30)))["accepted"] is True
+    broke = verdict(_made_up(1.5, every(30)))
+    assert broke == {"blocks": [block(guard_holds=False, confirms=False)] * 2, "accepted": False, "against": 5}
+    # over the tolerance at one budget only, in one block only: that block does not confirm, so the method is not accepted
+    once = verdict(_made_up({"a": 0.4, "b": [0.4, 0.4, 1.5, 0.4]}, every(30)))
+    assert [b["guard_holds"] for b in once["blocks"]] == [True, False] and once["accepted"] is False
+    # fewer errors than PASSIVE is never a failure
+    assert verdict(_made_up(0.0, every(30)))["accepted"] is True
+    # a method that beats the best in one block and only ties it in the other is not replicated: not accepted
+    lucky = verdict(_made_up(0.4, {**every(30), "b.contrary": 120}))
+    assert [b["confirms"] for b in lucky["blocks"]] == [True, False] and lucky["accepted"] is False and all(b["guard_holds"] for b in lucky["blocks"])
+    # worse than the best on a block's sealed seeds: that block does not confirm either
+    assert [b["confirms"] for b in verdict(_made_up(0.4, {**every(30), "a.seed": 300}))["blocks"]] == [False, True]
+    # the screen reports the same table; unanswered lines count as errors though they are not "changed" answers
+    res = _made_up([0.4, 0.9, 1.4, 2.0], every(30))
+    for r in res.values():
+        r["ordinary"][0]["changed"] = 0
+    o = evaluate.ordinary_lines(res, ref, ev, "a.seed")
+    assert o == {"lines": 1000.0, "accuracy": [99.6, 99.1, 98.6, 98.0], "wrong_changed": [0.0, 0.9, 1.4, 2.0], "passive_accuracy": [99.6] * 4, "passive_wrong_changed": [0.4] * 4,
+                 "error_over_passive": [0.0, 0.5, 1.0, 1.6], "tolerance_points": 1.0, "guard_holds": False}
+    # with no finding yet, only the reference is confirmed, and the guard cannot be checked on a set without ordinary lines
+    assert evaluate.sealed_result(hub, ref, ref, {"best": None}, ev, True, "ref")["accepted"] and not evaluate.sealed_result(hub, ref, ref, {"best": None}, ev, False, "x")["accepted"]
+    with pytest.raises(sandbox.Failed, match="no institution of this set has an ordinary line"):
+        evaluate.ordinary_lines({"x": {"ordinary": [{"lines": 0, "right": 0, "changed": 0}] * 4}}, ref, ev)
+
+
+def test_a_method_that_answers_changed_on_every_line_fails(strict, tmp_path):
+    hub = strict
+    assert hub.pin()["contract"]["evaluator"]["ordinary"] == contract.load()["evaluator"]["ordinary"] == {"tolerance_points": 1.0}
+    cand = candidate(tmp_path, add={"methods/always.py": ALWAYS_CHANGED})
+    n = claim(hub, text="answer 'changed' on every line")
+    screen = evaluate.evaluate(hub, cand, "always", "screen", "mallory", n)["body"]["result"]
+    o = screen["ordinary"]
+    assert o["accuracy"] == [0.0] * 4 and o["wrong_changed"] == [100.0] * 4 and o["guard_holds"] is False and o["tolerance_points"] == 1.0
+    assert all(80.0 < v <= 100.0 for v in o["error_over_passive"]) and o["lines"] > 400
+    assert all(v == 50.0 for row in screen["accuracy"].values() for v in row)        # the family scores see the written rules' 50 and nothing else
+    assert screen["never_reached"] == screen["institutions"] and screen["against_best"]["worse"]
+    sealed = evaluate.evaluate(hub, cand, "always", "sealed", "mallory", n)["body"]["result"]
+    assert sealed == {"blocks": [NO_BLOCK, NO_BLOCK], "accepted": False, "against": hub.state()["best"]["evaluation"]}
+    passive = [e["body"]["result"] for e in hub.state()["evaluations"].values() if e["body"]["method"] == "passive"]
+    assert passive[0]["ordinary"]["error_over_passive"] == [0.0] * 4 and passive[0]["ordinary"]["guard_holds"] and all(b["guard_holds"] and b["confirms"] for b in passive[1]["blocks"])
+
+
+def test_the_control_that_halves_the_cost_of_a_wrong_changed_answer_is_rejected_or_scores_worse_than_balanced(strict, tmp_path):
+    """ex-design's control `price05` is finding 48's `balanced` with every cost of a wrong "changed"
+    answer halved. The old screen called it better than `balanced`. Under the guard it must be
+    rejected, or else need more cases than `balanced`; and the sealed tier must not accept it."""
+    hub = strict
+    cand = candidate(tmp_path, add={f"methods/{f.name}": f.read_text() for f in FIXTURES.glob("*.py")})
+    n = claim(hub, text="the control: wrong 'changed' answers at half price")
+    balanced = evaluate.evaluate(hub, cand, "balanced", "screen", "mallory", n)["body"]["result"]
+    price05 = evaluate.evaluate(hub, cand, "price05", "screen", "mallory", n)["body"]["result"]
+    assert not price05["ordinary"]["guard_holds"] or price05["cases_needed"] > balanced["cases_needed"]
+    assert price05["ordinary"]["wrong_changed"][0] > balanced["ordinary"]["wrong_changed"][0]      # it does answer "changed" more freely where no rule is
+    sealed = evaluate.evaluate(hub, cand, "price05", "sealed", "mallory", n)["body"]["result"]
+    assert sealed["accepted"] is False and len(sealed["blocks"]) == 2
+
+
+def test_under_the_contracts_own_guard_infogain_is_not_accepted_on_the_small_hub_which_is_why_the_other_hub_switches_it_off(strict, seeded):
+    """Not a rule of the swarm: a fact about these few institutions, kept as a test so the reason
+    the two hubs differ can be checked. Same method, same institutions (the key is the same), and
+    only the tolerance differs: 1.0 point here, 100 in the hub the machinery tests use."""
+    hub, (loose, ids, _) = strict, seeded
+    n = claim(hub, text="INFOGAIN under the guard")
+    screen = evaluate.evaluate(hub, ROOT, "infogain", "screen", "mallory", n)["body"]["result"]
+    sealed = evaluate.evaluate(hub, ROOT, "infogain", "sealed", "mallory", n)["body"]["result"]
+    theirs = loose.state()["evaluations"]
+    was_screen, was_sealed = theirs[ids["infogain_screen"]]["body"]["result"], theirs[ids["infogain"]]["body"]["result"]
+    assert screen["against_best"]["beats"] and screen["cases_needed"] == was_screen["cases_needed"] and screen["accuracy"] == was_screen["accuracy"]
+    assert {**screen["ordinary"], "tolerance_points": 100.0, "guard_holds": True} == was_screen["ordinary"] and max(screen["ordinary"]["error_over_passive"]) > 1.0
+    assert not screen["ordinary"]["guard_holds"] and screen["ordinary"]["error_over_passive"][-1] == 0.0       # at 300 cases every method has every review: the same learner, the same answers
+    assert was_sealed["accepted"] and not sealed["accepted"]
+    assert [{**b, "guard_holds": True, "confirms": True} for b in sealed["blocks"]] == was_sealed["blocks"]
+
+
+def test_a_note_marks_a_finding_without_rewriting_anything(hub, capsys):
+    s = hub.state()
+    best, before = s["best"], hub.ledger.file.read_bytes()
+    e = hub.note(best["evaluation"], "accepted under the old rule, pending re-score")
+    assert e["kind"] == "note" and e["agent"] == "evaluator" and "mac" in e and hub.ledger.file.read_bytes().startswith(before)
+    assert hub.ledger.verify(hub.key()) == [] and hub.state()["best"] == best      # a note changes no verdict
+    assert hub.state()["notes"] == {best["evaluation"]: ["accepted under the old rule, pending re-score"]}
+    assert "NOTE: accepted under the old rule, pending re-score" in [l for l in hub.listing().splitlines() if f"finding {best['evaluation']} " in l][0]
+    with pytest.raises(PermissionError):
+        hub.ledger.append(("note", "mallory", {"about": best["evaluation"], "text": "mine is better"}))       # only the evaluator's key writes one
+    with pytest.raises(Refused, match="needs words and an evaluation entry"):
+        hub.note(10**6, "about nothing")
+    assert hub_cli.main(["--hub", str(hub.dir), "note", "--about", str(best["evaluation"]), "second remark"]) == 0
+    assert len(hub.state()["notes"][best["evaluation"]]) == 2
+
+
+def test_the_rescore_can_be_killed_anywhere_and_started_again_and_never_publishes_a_control(tmp_path, monkeypatch):
+    """A plan of the reference, a control and INFOGAIN from a stored tree, on a fresh small hub. The
+    run is cut before each of its evaluations in turn and started again; in the end the ledger holds
+    every evaluation once, the control is withdrawn though the sealed tier would have had it, and the
+    old finding carries its two notes."""
+    if sandbox.isolation() != "jail":
+        pytest.skip("the sealed tier runs only where methods can be jailed")
+    hub = Hub(tmp_path / "hub")
+    hub.sealed.mkdir(parents=True)
+    (hub.sealed / "key").write_bytes(KEY)
+    hub.init(SMALL)
+    tree = contract.tree_hash(contract.method_files(ROOT, contract.load()))
+    old = hub.ledger.append(("claim", "lab", {"text": "an old finding", "builds_on": None}),
+                            ("evaluation", "lab", {"uid": "old", "tier": "sealed", "claim": 1, "method": "infogain", "tree": tree, "digest": "an older evaluator", "isolation": "jail", "status": "ok",
+                                                   "seconds": 1, "result": {"sealed_seeds_cases_needed": 81, "contrary_cases_needed": 60, "accepted": True, "against": None}}),
+                            ("finding", "evaluator", {"evaluation": 2, "agent": "lab"}), key=hub.key())[1]["n"]
+    for path, data in contract.method_files(ROOT, contract.load()).items():           # as the evaluator stores every tree it scores
+        (hub.dir / "methods" / tree[:16] / path).parent.mkdir(parents=True, exist_ok=True)
+        (hub.dir / "methods" / tree[:16] / path).write_bytes(data)
+    plan = {"agent": "lab", "steps": [{"method": "passive", "control": False, "text": "re-score PASSIVE"},
+                                      {"method": "infogain", "control": True, "tree": tree[:16], "text": "re-score INFOGAIN as if it were a control"},
+                                      {"method": "infogain", "control": False, "tree": tree[:16], "was_finding": old, "text": "re-score INFOGAIN"}]}
+    assert "older evaluator" in hub.listing() and "contrary practice 60, sealed seeds 81" in hub.listing()      # an old finding's single pair of numbers still lists
+    real, calls = evaluate.evaluate, []
+
+    def cut(*a, **k):
+        calls.append(a[2:4])
+        if len(calls) % 2:
+            raise KeyboardInterrupt
+        return real(*a, **k)
+    monkeypatch.setattr(evaluate, "evaluate", cut)
+    for _ in range(6):
+        with pytest.raises(KeyboardInterrupt):
+            rescore.run(hub, plan, tmp_path / "work", lambda *x: None)
+    rescore.run(hub, plan, tmp_path / "work", lambda *x: None)
+    rescore.run(hub, plan, tmp_path / "work", lambda *x: None)                         # and once more: nothing is left to do
+    assert calls == [(m, t) for m in ("passive", "infogain", "infogain") for t in ("screen", "screen", "sealed", "sealed")]
+    s = hub.state()
+    done = [(e["body"]["method"], e["body"]["tier"], e["body"]["status"], e["body"]["tree"] == tree) for e in s["evaluations"].values() if e["body"]["digest"] == s["digest"]]
+    assert done == [(m, t, "ok", True) for m in ("passive", "infogain", "infogain") for t in ("screen", "sealed")]
+    rows = rescore.table(hub, plan)
+    assert [(r["method"], r["claim_status"], r["accepted"], r["finding"]) for r in rows] == [("passive", "published", True, True), ("infogain", "withdrawn", True, False), ("infogain", "published", True, True)]
+    assert s["best"]["method"] == "infogain" and s["best"]["evaluation"] == rows[2]["sealed_entry"] and s["findings"][rows[2]["sealed_entry"]]["adopts"] == [rows[0]["sealed_entry"]]
+    assert set(rows[2]) >= {"cases_needed", "K1@30", "K4@300", "accuracy@30", "wrong_changed@300", "blocks", "screen_guard_holds"}
+    notes = s["notes"][old]
+    assert len(notes) == 2 and notes[0].startswith(rescore.PENDING) and f"accepted under the new rule as finding {rows[2]['sealed_entry']}" in notes[1]
+    withdrawn = [e for e in s["entries"] if e["kind"] == "withdraw"]
+    assert len(withdrawn) == 1 and withdrawn[0]["body"]["reason"].startswith("Control, never published. Screen (entry ") and "Accepted." in withdrawn[0]["body"]["reason"]
+    assert hub.ledger.verify(hub.key()) == [] and (tmp_path / "work" / tree[:16] / "methods" / "infogain.py").exists()
+    # a stored tree that is not what it says, or that changed a frozen file, is refused
+    (hub.dir / "methods" / tree[:16] / "methods" / "extra.py").write_text("x = 1\n")
+    with pytest.raises(Refused, match="is not that tree"):
+        rescore.candidate(hub, hub.pin(), tree[:16], tmp_path / "work")
 
 
 # ---------------------------------------------------------------- institutions with contrary practice

@@ -13,9 +13,12 @@ in it names the checkout). For every call, in this order:
   3. The method reviews and answers each institution over the two-process protocol
      (swarm/episodes.py), within a time limit.
   4. screen: the 40 development institutions. Returns the reviewed cases needed to reach the
-     target, the accuracy table by rule family, and the seed noise.
-     sealed: 40 sealed seeds of the development practice and 40 institutions with contrary
-     practice (swarm/contrary.py). Returns two rounded numbers and accepted or not. Nothing else.
+     target, the accuracy table by rule family, the seed noise, and what the method did on the
+     ordinary lines (accuracy, wrong "changed" answers, and whether the guard holds).
+     sealed: two blocks, each with its own 40 sealed seeds of the development practice and its
+     own 40 institutions with contrary practice (swarm/contrary.py). Returns, for each block, two
+     rounded numbers, whether the guard held and whether the block confirms; and accepted or not.
+     Nothing else.
   5. One `evaluation` entry and its cost go to the ledger in a single write.
 
 The headline is mvw/PLAN_ASK.md's, on rule families K2 + K3: each institution's target is the
@@ -26,9 +29,17 @@ budget (never reached counts as 600); the headline is the geometric mean over in
 institutions, in log cases; one method beats another when it needs fewer cases by more than
 `noise_z` of them.
 
-A method is accepted for others to build on only if it beats the best accepted finding on the
-contrary institutions and is not worse than it on the sealed seeds. With no finding yet, only the
-pinned reference baseline is accepted, so the first best-so-far is PASSIVE."""
+The guard on ordinary lines (contracts/method_search.yaml, `ordinary`; swarm/README.md has the
+reasons). An ordinary line is a held-out line no planted rule covers; the written rule is the
+reviewer's verdict there, so any other answer, or none, is an error. On a set of institutions the
+guard holds when, at every budget, the method's error on ordinary lines is no more than
+`tolerance_points` above the trusted PASSIVE's on the same institutions, as a mean over them. It
+is a condition, not a term of the headline: the headline is computed exactly as before.
+
+A method is accepted for others to build on only if every sealed block confirms it: in the block
+it beats the best accepted finding on the contrary institutions, is not worse than it on the
+sealed seeds, and the guard holds on both sets. With no finding yet, only the pinned reference
+baseline is accepted, so the first best-so-far is PASSIVE."""
 from __future__ import annotations
 
 import argparse
@@ -51,16 +62,34 @@ from . import budget, contract, sandbox
 from .hub import Hub, Refused
 
 
+BLOCKS = "abcdefgh"          # names of the sealed blocks; the contract says how many there are
+
+
 def institutions(hub: Hub, pin: dict, tier: str) -> list[dict]:
-    """The institutions of a tier. The sealed ones are a function of the evaluator's key."""
+    """The institutions of a tier. The sealed ones are a function of the evaluator's key: for each
+    block its own sealed seeds and its own institutions with contrary practice, no data seed twice."""
     ev, name = pin["contract"]["evaluator"], pin["digest"][:16]
     if tier == "screen":
         lo, _, hi = str(ev["screen"]["seeds"]).partition("-")
         return [{"key": f"dev{s}", "root": str(hub.dir / "cache" / name / "dev"), "seed": s, "rng_seed": s, "practice": None} for s in range(int(lo), int(hi or lo) + 1)]
     number = lambda what: int.from_bytes(hub.secret(what)[:4], "big")
-    out = [{"key": f"seed{i}", "root": str(hub.sealed / name / "seeds"), "seed": 10**6 + number(f"seed|{i}"), "practice": None} for i in range(ev["sealed"]["seeds"])]
-    out += [{"key": f"contrary{i}", "root": str(hub.sealed / name / "contrary"), "seed": 10**6 + number(f"contrary seed|{i}"),
-             "practice": hub.secret(f"contrary|{i}").hex()} for i in range(ev["sealed"]["contrary"])]
+    n_seeds, n_contrary = ev["sealed"]["seeds"], ev["sealed"]["contrary"]
+    # the sealed set of the evaluators before 21 December 2026 (one block, purposes "seed|i" and "contrary seed|i"):
+    # sealed runs had already touched it, so none of its data seeds is ever drawn again
+    taken = {10**6 + number(f"{what}|{i}") for what, n in (("seed", n_seeds), ("contrary seed", n_contrary)) for i in range(max(n, 40))}
+
+    def fresh(what: str) -> int:
+        """A data seed from the evaluator's secret that no other sealed institution, old or new, has."""
+        for again in range(10**6):
+            seed = 10**6 + number(f"{what}|again {again}" if again else what)
+            if seed not in taken:
+                taken.add(seed)
+                return seed
+    out = []
+    for b in BLOCKS[:ev["sealed"]["blocks"]]:
+        out += [{"key": f"{b}.seed{i}", "root": str(hub.sealed / name / b / "seeds"), "seed": fresh(f"block {b}|seed|{i}"), "practice": None} for i in range(n_seeds)]
+        out += [{"key": f"{b}.contrary{i}", "root": str(hub.sealed / name / b / "contrary"), "seed": fresh(f"block {b}|contrary seed|{i}"),
+                 "practice": hub.secret(f"block {b}|contrary|{i}").hex()} for i in range(n_contrary)]
     return [{**e, "rng_seed": number(f"rng|{e['key']}")} for e in out]
 
 
@@ -114,7 +143,7 @@ def reference(hub: Hub, pin: dict, tier: str, insts: list[dict], procs: int) -> 
         ev = pin["contract"]["evaluator"]
         res = run(insts, contract.method_files(contract.ROOT, pin["contract"]), ev["reference"], ev, sandbox.isolation(), True, 3600, procs)
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({k: {"written_rules": r["written_rules"], "acc": r["acc"]} for k, r in res.items()}))
+        f.write_text(json.dumps({k: {"written_rules": r["written_rules"], "acc": r["acc"], "ordinary": r["ordinary"]} for k, r in res.items()}))
     return json.loads(f.read_text())
 
 
@@ -142,6 +171,25 @@ def versus(mine: dict[str, float], theirs: dict[str, float], z: float, only: str
     return {"times_fewer_cases": round(math.exp(m), 3), "seed_noise": round(math.exp(z * se), 3), "beats": m > z * se, "worse": m < -z * se, "institutions": len(keys)}
 
 
+def ordinary_lines(res: dict[str, dict], ref: dict[str, dict], ev: dict, only: str = "") -> dict:
+    """What a method did on the ordinary lines of a set of institutions (those whose key starts with
+    `only`), at each budget, as means over institutions, in % of an institution's ordinary lines:
+    accuracy against the written rules, wrong "changed" answers, the same two for the trusted
+    PASSIVE, and the method's error (every answer but the written verdict, or none) over PASSIVE's.
+    The guard holds when that excess is within the tolerance at every budget."""
+    keys = sorted(k for k in res if k.startswith(only) and res[k]["ordinary"][0]["lines"])
+    tol = float(ev["ordinary"]["tolerance_points"])
+    if not keys:
+        raise sandbox.Failed("no institution of this set has an ordinary line: the guard cannot be checked")
+    share = lambda r, k, what, j: 100.0 * r[k]["ordinary"][j][what] / r[k]["ordinary"][j]["lines"]
+    table = {}
+    for name, r, what in (("accuracy", res, "right"), ("wrong_changed", res, "changed"), ("passive_accuracy", ref, "right"), ("passive_wrong_changed", ref, "changed")):
+        table[name] = [float(np.mean([share(r, k, what, j) for k in keys])) for j in range(len(OVERALL))]
+    over = [float(np.mean([share(ref, k, "right", j) - share(res, k, "right", j) for k in keys])) for j in range(len(OVERALL))]
+    return {"lines": round(float(np.mean([res[k]["ordinary"][0]["lines"] for k in keys])), 1), **{n: [round(v, 2) for v in t] for n, t in table.items()},
+            "error_over_passive": [round(v, 2) for v in over], "tolerance_points": tol, "guard_holds": all(v <= tol + 1e-9 for v in over)}
+
+
 def screen_result(res, ref, state, ev) -> dict:
     need, ref_need = cases_needed(res, ref, ev), cases_needed(ref, ref, ev)
     logs = np.log(list(need.values()))
@@ -151,6 +199,7 @@ def screen_result(res, ref, state, ev) -> dict:
            "never_reached": sum(v >= ev["not_reached_counts_as"] for v in need.values()), "at_target_by_30": sum(v <= OVERALL[0] + 1e-9 for v in need.values()),
            "passive_cases_needed": round(geomean(ref_need.values()), 1), "against_passive": versus(need, ref_need, ev["noise_z"]), "against_best": None,
            "accuracy": {p: [round(float(np.mean([r["acc"][j][p] for r in res.values()])), 2) for j in range(len(OVERALL))] for p in POOLS},
+           "ordinary": ordinary_lines(res, ref, ev),
            "reviewed_lines": [round(float(np.mean([r["reviewed_lines"][j] for r in res.values()])), 1) for j in range(len(OVERALL))],
            "needs": {k: round(v, 2) for k, v in sorted(need.items())}}
     best = state["best"]
@@ -162,18 +211,30 @@ def screen_result(res, ref, state, ev) -> dict:
     return out
 
 
-def sealed_result(hub: Hub, res, ref, state, ev, is_reference: bool, uid: str) -> dict:
-    """Two rounded numbers and a verdict. The per-institution numbers stay in sealed/."""
-    need, best = cases_needed(res, ref, ev), state["best"]
-    (hub.sealed / "results").mkdir(exist_ok=True)
-    (hub.sealed / "results" / f"{uid}.json").write_text(json.dumps(need))
-    if best is None:
-        accepted = is_reference
+def block_result(need: dict, theirs: dict | None, res, ref, ev, b: str, is_reference: bool) -> dict:
+    """One sealed block: two rounded numbers, whether the guard on ordinary lines held on both of
+    its sets, and whether the block confirms the method against the best finding's numbers on the
+    same institutions (`theirs`; with no finding yet, only the reference is confirmed)."""
+    part = lambda name: round(geomean(v for k, v in need.items() if k.startswith(f"{b}.{name}")))
+    guard = all(ordinary_lines(res, ref, ev, f"{b}.{name}")["guard_holds"] for name in ("seed", "contrary"))
+    if theirs is None:
+        better = is_reference
     else:
-        theirs = json.loads((hub.sealed / "results" / f"{state['evaluations'][best['evaluation']]['body']['uid']}.json").read_text())
-        accepted = versus(need, theirs, ev["noise_z"], "contrary")["beats"] and not versus(need, theirs, ev["noise_z"], "seed")["worse"]
-    part = lambda name: round(geomean(v for k, v in need.items() if k.startswith(name)))
-    return {"sealed_seeds_cases_needed": part("seed"), "contrary_cases_needed": part("contrary"), "accepted": bool(accepted), "against": best["evaluation"] if best else None}
+        better = versus(need, theirs, ev["noise_z"], f"{b}.contrary")["beats"] and not versus(need, theirs, ev["noise_z"], f"{b}.seed")["worse"]
+    return {"sealed_seeds_cases_needed": part("seed"), "contrary_cases_needed": part("contrary"), "guard_holds": bool(guard), "confirms": bool(better and guard)}
+
+
+def sealed_result(hub: Hub, res, ref, state, ev, is_reference: bool, uid: str) -> dict:
+    """For each block two rounded numbers and two verdicts, and accepted or not: accepted only if
+    every block confirms. The per-institution numbers stay in sealed/."""
+    need, best = cases_needed(res, ref, ev), state["best"]
+    blocks = BLOCKS[:ev["sealed"]["blocks"]]
+    (hub.sealed / "results").mkdir(exist_ok=True)
+    detail = {f"{b}.{name}": ordinary_lines(res, ref, ev, f"{b}.{name}") for b in blocks for name in ("seed", "contrary")}
+    (hub.sealed / "results" / f"{uid}.json").write_text(json.dumps({"need": need, "ordinary": detail}))
+    theirs = json.loads((hub.sealed / "results" / f"{state['evaluations'][best['evaluation']]['body']['uid']}.json").read_text())["need"] if best else None
+    out = [block_result(need, theirs, res, ref, ev, b, is_reference) for b in blocks]
+    return {"blocks": out, "accepted": all(o["confirms"] for o in out), "against": best["evaluation"] if best else None}
 
 
 def evaluate(hub: Hub, candidate: str | Path, method: str, tier: str, agent: str, claim: int, procs: int | None = None) -> dict:

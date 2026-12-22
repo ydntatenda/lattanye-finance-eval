@@ -5,9 +5,11 @@ edit, insertion, reordering or removal inside the record. Removing entries from 
 seen from the file alone: keep `head()` somewhere else (the coordinator does) and pass it back.
 
 Entry kinds: contract (the evaluator being pinned), claim, withdraw, evaluation, finding, adopt,
-budget. A claim or a withdrawal is an agent's word. Every other kind is the evaluator's word and
-carries a MAC made with the evaluator's key (<hub>/sealed/key), so whoever cannot read that key
-cannot write one.
+budget, note (the coordinator's remark about an earlier entry, for example that a finding was
+accepted under an older rule and awaits a re-score: the way to say so without rewriting anything).
+A claim or a withdrawal is an agent's word. Every other kind is the evaluator's word and carries a
+MAC made with the evaluator's key (<hub>/sealed/key), so whoever cannot read that key cannot
+write one.
 
 Several entries given to one `append` call are written with a single write under a file lock:
 either all of them are in the ledger or none is."""
@@ -21,7 +23,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-KINDS = ("contract", "claim", "evaluation", "finding", "adopt", "withdraw", "budget")
+KINDS = ("contract", "claim", "evaluation", "finding", "adopt", "withdraw", "budget", "note")
 SIGNED = tuple(k for k in KINDS if k not in ("claim", "withdraw"))
 GENESIS = "0" * 64
 

@@ -19,9 +19,12 @@ results to it.
     cd $E && python -m swarm.hub withdraw --agent $ME --claim <n> --reason "what failed and why"   # or: give it up
 
 A duplicate claim is refused and names the claim it duplicates. The screen tier (40 development
-institutions) returns the reviewed cases needed to reach the target, accuracy by rule family, and
-`against_best` with the seed noise: iterate on it. The sealed tier returns two rounded numbers
-and accepted or not, and a claim gets three sealed runs. Evaluations cost evaluation-seconds; an
+institutions) returns the reviewed cases needed to reach the target, accuracy by rule family,
+`against_best` with the seed noise, and `ordinary`: what you did on the held-out lines no rule
+covers, and whether the guard holds (see "The acceptance rule" below). Iterate on all of it: a
+method that fails the guard is rejected whatever its headline. The sealed tier has two blocks and
+returns, for each, two rounded numbers, whether the guard held and whether the block confirms; a
+finding needs both blocks, and a claim gets three sealed runs. Evaluations cost evaluation-seconds; an
 accepted finding earns 600 back, and 900 more each time another agent's accepted finding builds
 on it. A finding's code is kept in the hub under methods/<hash>/.
 
@@ -137,6 +140,16 @@ it: PASSIVE, RANDOM, INFOGAIN, `balanced` (finding 48), `testlet_balanced` (find
 `clustered` (ex-bandit, claim 65), `price05` (the control of claim 74). RANDOM and `price05` are
 controls and are never published, whatever the verdict. Findings 48 and 80 were accepted under
 the old rule and are marked "pending re-score" by a `note` entry; old entries are never rewritten.
+
+How it is built (added with the code, after the rule above was committed; the rule did not change).
+`swarm/episodes.py` counts every answer set on the ordinary lines from the scorer's own rows;
+`mvw/` is untouched, so K1 to K4 and the headline are the numbers they were. `swarm/evaluate.py`
+has `ordinary_lines` (the table and the guard) and `block_result` (one block's verdict); sealed
+institutions are drawn per block and none repeats a data seed of the old sealed set. The ledger
+has a `note` kind, signed like every word of the evaluator, and `python -m swarm.hub note`.
+`python -m swarm.rescore` runs the plan in `contracts/rescore_2026-12-21.yaml`, can be stopped and
+started again at any point, and scores method files exactly as the hub stored them. The sealed
+tier's time limit and a sealed run's cost are about twice what they were.
 
 ## For the coordinator
 

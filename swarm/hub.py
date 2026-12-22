@@ -8,6 +8,7 @@
 
     python -m swarm.hub init                                   coordinator: make the hub, pin the evaluator
     python -m swarm.hub grant AGENT                            coordinator: give an agent its budget
+    python -m swarm.hub note --about N "what to know"          coordinator: a remark on entry N (a finding's evaluation), nothing rewritten
 
 Nothing here assigns work, and nothing here takes an agent's word that something is finished: a
 finding can only be made from an `evaluation` entry the evaluator wrote (swarm/evaluate.py).
@@ -121,7 +122,7 @@ class Hub:
             raise Refused("the ledger does not verify: " + "; ".join(problems))
         entries = self.ledger.entries()
         digest = next((e["body"]["digest"] for e in reversed(entries) if e["kind"] == "contract"), None)
-        claims, evals, findings = {}, {}, {}
+        claims, evals, findings, notes = {}, {}, {}, {}
         for e in entries:
             b = e["body"]
             if e["kind"] == "claim":
@@ -138,11 +139,13 @@ class Hub:
             elif e["kind"] == "adopt":
                 findings[b["evaluation"]]["adopts"].append(b["adopts"])
                 findings[b["adopts"]]["adopted_by"].append(b["evaluation"])
+            elif e["kind"] == "note":
+                notes.setdefault(b["about"], []).append(b["text"])
         for f in findings.values():
             f["current"] = f["digest"] == digest and claims[f["claim"]]["status"] != "withdrawn"
         # every accepted finding beat the best before it, so the best is the last one that still stands
         best = next((f for f in reversed(list(findings.values())) if f["current"]), None)
-        return {"entries": entries, "digest": digest, "claims": claims, "evaluations": evals, "findings": findings, "best": best}
+        return {"entries": entries, "digest": digest, "claims": claims, "evaluations": evals, "findings": findings, "best": best, "notes": notes}
 
     # ------------------------------------------------------------ what agents do
 
@@ -190,6 +193,14 @@ class Hub:
             items += [("adopt", "evaluator", {"evaluation": evaluation, "adopts": a}) for a in adopts]
             return self.ledger.append(*items, *pay, key=key)[0]
 
+    def note(self, about: int, text: str) -> dict:
+        """The coordinator's remark about an earlier entry. It changes no entry and no verdict: it is
+        shown beside the finding it is about. Only the evaluator's key can write it."""
+        with self.lock("hub"):
+            if about not in self.state()["evaluations"] or not text.strip():
+                raise Refused(f"a note needs words and an evaluation entry to be about; {about} is not one")
+            return self.ledger.append(("note", "evaluator", {"about": about, "text": text.strip()}), key=self.key())[0]
+
     def grant(self, agent: str, seconds: int | None = None) -> dict:
         seconds = self.pin()["contract"]["budget"]["grant_seconds"] if seconds is None else seconds
         return self.ledger.append(budget.entry(agent, seconds, "grant"), key=self.key())[0]
@@ -205,10 +216,12 @@ class Hub:
         L += ["", "Findings (accepted by the sealed tier; reviewed cases needed to reach the target, fewer is better)"]
         for f in s["findings"].values():
             r, mark = f["result"], "BEST " if s["best"] is f else "" if f["current"] else "(withdrawn or under an older evaluator) "
-            L.append(f"  finding {f['evaluation']}  {mark}{f['agent']}: methods/{f['method']}.py  contrary practice {r['contrary_cases_needed']}, sealed seeds {r['sealed_seeds_cases_needed']}"
+            # an evaluator before 21 December 2026 gave one pair of numbers; since then there is a pair for each sealed block
+            numbers = "; ".join(f"contrary practice {b['contrary_cases_needed']}, sealed seeds {b['sealed_seeds_cases_needed']}" for b in r.get("blocks", [r]))
+            L.append(f"  finding {f['evaluation']}  {mark}{f['agent']}: methods/{f['method']}.py  {numbers}"
                      f"  claim {f['claim']}: {s['claims'][f['claim']]['text']}"
                      + (f"  [builds on {f['adopts']}]" if f["adopts"] else "") + (f"  [built on by {f['adopted_by']}]" if f["adopted_by"] else "")
-                     + f"  code: {self.dir}/methods/{f['tree'][:16]}/")
+                     + f"  code: {self.dir}/methods/{f['tree'][:16]}/" + "".join(f"  NOTE: {t}" for t in s["notes"].get(f["evaluation"], [])))
         L += ["  none"] * (not s["findings"]) + ["", "Budget left (evaluation-seconds)"]
         L += [f"  {a}: {budget.balance(s['entries'], a)}" for a in agents] or ["  none granted"]
         return "\n".join(L)
@@ -224,6 +237,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("publish"); p.add_argument("--agent", required=True); p.add_argument("--evaluation", type=int, required=True); p.add_argument("--adopts", type=int, nargs="*")
     p = sub.add_parser("withdraw"); p.add_argument("--agent", required=True); p.add_argument("--claim", type=int, required=True); p.add_argument("--reason", default="")
     p = sub.add_parser("verify"); p.add_argument("--head")
+    p = sub.add_parser("note"); p.add_argument("--about", type=int, required=True); p.add_argument("text")
     a = ap.parse_args(argv)
     hub = Hub(a.hub)
     try:
@@ -234,7 +248,7 @@ def main(argv=None) -> int:
             print("\n".join(problems) if problems else json.dumps({"intact": True, **hub.ledger.head()}))
             return 1 if problems else 0
         else:
-            e = {"init": lambda: hub.init(), "grant": lambda: hub.grant(a.agent, a.seconds), "claim": lambda: hub.claim(a.agent, a.text, a.builds_on),
+            e = {"init": lambda: hub.init(), "grant": lambda: hub.grant(a.agent, a.seconds), "claim": lambda: hub.claim(a.agent, a.text, a.builds_on), "note": lambda: hub.note(a.about, a.text),
                  "publish": lambda: hub.publish(a.agent, a.evaluation, a.adopts), "withdraw": lambda: hub.withdraw(a.agent, a.claim, a.reason)}[a.cmd]()
             print(json.dumps({"entry": e["n"], "kind": e["kind"], **e["body"]}))
     except Refused as err:
