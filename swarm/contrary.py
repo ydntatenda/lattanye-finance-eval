@@ -191,16 +191,21 @@ def draw(key: str, stmts) -> dict:
 
 def build(data_root: Path, key: str, seed: int, stmts=None) -> dict:
     """Build one contrary institution's stream and evaluation cases with mvw.data.build. A draw is
-    kept only if the built stream carries every exposure it was assigned and every rule has enough
-    changed and unchanged lines among the evaluation cases; otherwise it is drawn again."""
+    kept only if the stream can be built at all (every line the reviewer is to be shown fits in its
+    case: mvw.data.build asserts it, and one draw in the 80 of 21 December 2026 did not), carries
+    every exposure it was assigned, and every rule has enough changed and unchanged lines among the
+    evaluation cases; otherwise it is drawn again."""
     stmts = stmts or statements()
     for attempt in range(40):
         try:
             p = draw(f"{key}|{attempt}", stmts)
         except RuntimeError:            # the line types left over could not carry some rule: draw the whole practice again
             continue
-        with practice(p):
-            info = data.build(Path(data_root), seed)
+        try:
+            with practice(p):
+                info = data.build(Path(data_root), seed)
+        except AssertionError:          # this practice puts more shown lines on one statement than a case holds: draw again
+            continue
         if (all(q["achieved"] == q["n"] for q in info["exposure_quotas"])
                 and all(min(v["hidden"], v["controls"]) >= MIN_KEPT for v in info["counts"]["heldout_by_rule"].values())):
             return {**info, "attempt": attempt}

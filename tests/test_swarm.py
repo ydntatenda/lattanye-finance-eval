@@ -801,6 +801,17 @@ def test_contrary_practice_is_another_draw_from_the_same_families_and_leaves_the
     assert [r["scope"] for r in info["rules"]] != [r["scope"] for r in rules.RULES]
     assert all(min(v["hidden"], v["controls"]) >= contrary.MIN_KEPT for v in info["counts"]["heldout_by_rule"].values())
     assert all(q["achieved"] == q["n"] for q in info["exposure_quotas"])
+    # a practice the stream cannot be built for (mvw.data.build asserts it) is drawn again, like any other draw that is not kept
+    real, tries = data.build, []
+
+    def first_fails(root, seed):
+        tries.append(seed)
+        assert len(tries) > 1, "a case cannot hold its designated lines"
+        return real(root, seed)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(data, "build", first_fails)
+        again = contrary.build(tmp_path / "again", "key one", 12345, stmts)
+    assert again["attempt"] == info["attempt"] + 1 and len(tries) == 2 and [r["scope"] for r in again["rules"]] != [r["scope"] for r in info["rules"]]
     # the built institution runs through the same reviewer and scorer: the written rules score 50, as they do everywhere
     e = episodes.Episode(tmp_path, 12345)
     assert all(abs(v - 50.0) < 1e-9 for v in e.written_rules().values())
