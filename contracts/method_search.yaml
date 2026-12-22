@@ -1,6 +1,15 @@
 # The contract of the method search: what an agent may change, what it may not, who scores, what
 # a score costs, and when a result counts. swarm/contract.py reads this file; `python -m swarm.hub
 # init` pins it, with a hash of every file below, in the ledger.
+#
+# VERSION 2, 21 December 2026. Version 1 of the acceptance rule (a guard on ordinary lines, 1.0
+# point above PASSIVE at every budget) is commit 06dc049 and ledger pins 89 and 95; its results
+# stay on record and nothing here rewrites them. Version 2 was written AFTER seeing version 1's
+# results on the development institutions and on the two sealed blocks it used, and after the
+# diagnosis in results/lab_diagnosis_2026-12-21.md (development institutions only). It was
+# committed and pushed before any method was scored under it and is not to be adjusted after the
+# re-score starts: if it proves wrong, say so and keep the results.
+version: 2
 name: method_search
 
 # An agent's candidate may add or change files here and nowhere else.
@@ -20,6 +29,7 @@ protected:
   - "methods/__init__.py"
   - "methods/_template.py"
   - "methods/passive.py"
+  - "methods/nolearn.py"
   - "methods/random_order.py"
   - "methods/infogain.py"
 
@@ -43,33 +53,83 @@ ignored:
 
 evaluator:
   command: "python -m swarm.evaluate --candidate <worktree> --method <name> --tier screen|sealed --agent <id> --claim <n>"
-  reference: passive            # the method whose accuracy at 300 reviewed cases sets each institution's target
-  not_reached_counts_as: 600    # reviewed cases charged when a method never reaches the target (twice the full pool)
-  noise_z: 2.0                  # "more than the seed noise" = more than this many standard errors of the paired difference
-  episode_seconds: 60           # time limit for each of the two processes an institution needs
+  reference: passive            # ordinary review: the expert reviews cases as they arrive. The comparison a candidate starts from
+  not_reached_counts_as: 600    # reviewed cases charged when a method never reaches the target (twice the full pool); such a number is a lower bound
+  noise_z: 2.0                  # "more than the noise" between two methods' cases needed = more than this many standard errors of the paired difference over institutions
+  processes: 1                  # institutions run one at a time: the machine has 2 cores and is shared (version 1 used both)
+  episode_seconds: 120          # time limit for each of the two processes an institution needs (version 1: 60; doubled for a shared machine)
   method_files: 40              # at most this many .py files under methods/
   method_bytes: 1000000         # and this many bytes in all
   screen:
     seeds: "1000-1039"          # development institutions: the planted practice of mvw/rules.py, 40 data seeds
-    limit_seconds: 300          # an agent needs this much budget left to start a screen evaluation
+    limit_seconds: 600          # version 1: 300 with two processes; twice that for one
   sealed:
-    blocks: 2                   # sealed blocks; every one must confirm (see `release`). Each block has its own institutions:
-    seeds: 40                   # per block, sealed data seeds of the same practice, drawn from the evaluator's secret
+    blocks: [c, d]              # two fresh sealed blocks; every one must confirm (see `release`)
+    retired_blocks: [a, b]      # version 1's blocks, used by seven sealed runs (ledger entries 98 to 137). No data seed of theirs,
+                                # nor of the single sealed set before them (five runs), is ever drawn again
+    seeds: 40                   # per block, sealed data seeds of the development practice, drawn from the evaluator's secret
     contrary: 40                # per block, institutions with contrary practice (swarm/contrary.py), its own draw
-    limit_seconds: 1200         # twice the old 600, for twice the institutions
+    limit_seconds: 2400         # version 1: 1200 with two processes; twice that for one
     attempts_per_claim: 3       # every sealed answer leaks a little; a claim gets this many
-  # The guard on ordinary lines. Decided on 21 December 2026 and committed before any method was
-  # scored on ordinary lines by this evaluator; not to be tuned after scores are seen.
-  # An ordinary line is a held-out line no planted rule covers (the data's `rule` is empty): the
-  # lines every accuracy pool drops, and the look-alike controls of standing exceptions. On such a
-  # line the written rule is the reviewer's verdict. Its error is a wrong "changed" answer (the
-  # opposite verdict) or no answer. A candidate is rejected unless, at every budget (30, 60, 120
-  # and 300 reviewed cases), its error on ordinary lines, as a mean over the institutions of a set,
-  # is no more than `tolerance_points` percentage points above the trusted PASSIVE's on the same
-  # institutions. Sets: the development institutions (screen), and each block's sealed seeds and
-  # its contrary institutions, each set on its own (sealed).
-  ordinary:
-    tolerance_points: 1.0       # absolute, in percentage points of ordinary lines
+
+  # ------------------------------------------------------------------ the score (version 2)
+  # The unit is the label. A method answers every held-out line of an institution; a label is right
+  # when it is the reviewer's true practice on that line (mvw/rules.py computes it exactly). Label
+  # accuracy is the share of lines answered right, each held-out line counted once, wherever it
+  # falls: a rule-covered line and an ordinary line cost the same, and a line left unanswered is
+  # wrong. There are no weights by rule family and no balance between a rule's changed and
+  # unchanged lines, so there is no exchange rate for a method to tune against.
+  score:
+    budgets: [30, 60, 120, 300] # reviewed cases; fixed by the asking protocol (mvw/ask_ideal.py), repeated here to be read
+    # Three populations of lines, each scored the same way. `null` is the held-out lines as the
+    # generator makes them (ordinary lines are 14.39% of them on the development institutions).
+    # A number is the share of ordinary lines after reweighting: label accuracy is then
+    # share x (accuracy on the institution's ordinary lines) + (1 - share) x (accuracy on its
+    # rule-covered lines). 0.90 and 0.99 are the two mixes the spec names: an institution where
+    # ordinary lines are most of the work, and one where they are nearly all of it. On the
+    # development institutions the learners break even with NOLEARN at 44 to 62% ordinary, so both
+    # are past it. A mix is a population, not a price: within each, every line costs one, and no
+    # condition below adds or trades across mixes. Each has to hold on its own.
+    mixes:
+      as_generated: null
+      ordinary_90: 0.90
+      ordinary_99: 0.99
+    # The floor. NOLEARN (methods/nolearn.py) never learns and answers the written rule on every
+    # line. A candidate is REJECTED if, on any set of institutions it is scored on, at any budget,
+    # at any of the three mixes, its label accuracy is below NOLEARN's on the same institutions by
+    # more than `floor_noise_z` standard errors of the paired difference (mean over institutions
+    # of candidate minus NOLEARN; standard error = standard deviation of the differences over the
+    # square root of their number; with no spread, any mean below 0 fails). A difference inside
+    # that noise is not a difference. 2.0 is version 1's noise_z: a method exactly as good as
+    # NOLEARN fails one such test about once in forty.
+    floor: nolearn
+    floor_noise_z: 2.0
+    # The headline: reviewed cases needed to reach a fixed target on label accuracy. For each
+    # institution and mix the target is NOLEARN's accuracy plus `target_share` of the gap between
+    # NOLEARN and a perfect labeller (100%): at 0.50, the method has removed half of the written
+    # rules' wrong labels, net of the wrong labels it added. Cases needed are interpolated on log
+    # budget between the two budgets around the crossing; already there at 30 cases counts as 30;
+    # never there by 300 counts as `not_reached_counts_as`. Over a set of institutions the number
+    # is the geometric mean, and it is ALWAYS reported with the count of institutions that reached
+    # the target within 300 cases. When fewer than `reach_share` of them did, the headline reads
+    # "not reached within 300 cases" and the geometric mean stands only as a lower bound.
+    # Why 0.50 (chosen after the diagnosis, table T7): at 0.25 INFOGAIN is already there at the
+    # smallest budget, so the number could not separate faster methods; at 0.75 neither baseline
+    # reaches it in any development institution; at 0.50 PASSIVE reaches it in 36 of 40 (246.3
+    # cases) and INFOGAIN in 36 of 40 (130.5 cases) as generated, and neither reaches it in any
+    # institution at the 90% or 99% mix, because both are below NOLEARN there. That last result is
+    # reported as it is: the headline is given at all three mixes, never only where it looks good.
+    # The target is not anchored to PASSIVE (version 1's was 80% of PASSIVE's own gain).
+    target_share: 0.50
+    reach_share: 0.50
+    headline_mix: as_generated  # methods are compared with each other on this mix: the one that is data and not a reweighting
+    # Reported at every budget and never part of acceptance: scope-balanced accuracy for K1, K2,
+    # K3 and K4 (mvw/analyze.py, unchanged); accuracy, error and wrong "changed" answers on
+    # ordinary lines; error while learning (the share of the lines of the cases reviewed so far on
+    # which the reviewer's verdict was not the written rule's: what a system answering the written
+    # rule got wrong, by the reviewer's word, on the cases it sent); reviewed lines; the paired
+    # difference from NOLEARN and from PASSIVE at every budget and mix, each with its standard
+    # error; and version 1's headline (cases to 80% of PASSIVE's gain on K2 + K3), marked as such.
 
 budget:                         # evaluation-seconds, all recorded in the ledger as `budget` entries
   grant_seconds: 3600           # what `python -m swarm.hub grant <agent>` gives
@@ -78,9 +138,15 @@ budget:                         # evaluation-seconds, all recorded in the ledger
 
 release: >
   A finding exists only as a ledger entry made from an `evaluation` entry of the sealed tier.
-  It is accepted only if every sealed block confirms it. A block confirms when, on that block's
-  institutions with contrary practice, the method needs fewer reviewed cases than the best
-  accepted finding by more than the seed noise; on that block's sealed seeds it is not worse by
-  more than the seed noise; and the guard on ordinary lines holds on both of the block's sets at
-  every budget. The guard is not a price: no gain in reviewed cases makes up for failing it.
-  Screen results never make a finding.
+  It is accepted only if every sealed block confirms it. A block confirms when, on BOTH of its
+  sets (its sealed seeds and its institutions with contrary practice): (1) the floor holds: at
+  every budget and every mix the method does not label worse than NOLEARN by more than the noise;
+  (2) the method reaches the target, at the headline mix, in at least `reach_share` of the
+  institutions; and (3) on the contrary institutions it needs fewer reviewed cases than the
+  comparison by more than the noise, and on the sealed seeds it is not worse than the comparison
+  by more than the noise. The comparison is the best accepted finding under this evaluator; when
+  there is none it is the trusted PASSIVE run on the same institutions (ordinary review). The
+  pinned PASSIVE itself is the reference, not a discovery: it stands as the first finding if it
+  meets (1) and (2), and if it does not there is no finding until a method meets all three.
+  NOLEARN is the floor and is never a finding. The floor is not a price: no gain in reviewed
+  cases makes up for failing it. Screen results never make a finding.

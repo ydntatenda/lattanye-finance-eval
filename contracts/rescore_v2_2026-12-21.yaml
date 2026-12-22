@@ -1,0 +1,54 @@
+# The re-score under contract version 2 (contracts/method_search.yaml), fixed before any of it was
+# run. `python -m swarm.rescore` reads this file and does the steps in this order, by the identity
+# `agent`, each method compared with the best finding accepted before it under the new evaluator,
+# or with the trusted PASSIVE run when there is none. It can be stopped and started again at any
+# point: what is done is read off the ledger.
+#
+#   method       the module under methods/
+#   source_tree  the first 16 characters of the hash of the method files exactly as an earlier
+#                evaluation scored them; the hub keeps them under methods/<source_tree>/. Every
+#                file of the candidate that an agent may edit is one of those files, byte for
+#                byte; nothing is re-typed. (The tree hash of the new evaluation differs from the
+#                source's, because the frozen baselines now include methods/nolearn.py.) Absent
+#                for the frozen baselines, which are the evaluator's own.
+#   control      a control is scored on both tiers and never published, whatever the verdict
+#   was_finding  the evaluation entry of the finding this method had under an earlier rule; it is
+#                noted "pending re-score under contract v2" before anything is run, and again
+#                with the outcome. Old entries are never rewritten.
+#   text         the claim the step is registered under
+#
+# Ideal-learner results with no language model: a ceiling, not a model result.
+agent: lab
+version: 2
+steps:
+  - method: nolearn
+    control: true
+    text: "Re-score, contract v2, the floor: NOLEARN never learns and answers the written rule on every line. Never published."
+  - method: passive
+    control: false
+    was_finding: 98
+    text: "Re-score, contract v2: PASSIVE, ordinary review, the comparison every candidate starts from. It stands as the first finding only if it does not label worse than NOLEARN and reaches the target."
+  - method: random_order
+    control: true
+    text: "Re-score, contract v2, control: RANDOM review order with the template learner. Measures review-order luck. Never published."
+  - method: infogain
+    control: false
+    text: "Re-score, contract v2: INFOGAIN, the case with the highest expected information gain under the template learner."
+  - method: balanced
+    source_tree: bc5fdaa99dc83296
+    control: false
+    was_finding: 48
+    text: "Re-score, contract v2: methods/balanced.py exactly as scored in entry 48 (ex-structure, claim 43): weighted-score learner mixed with the single-rule posterior, answers chosen for the balanced score."
+  - method: testlet_balanced
+    source_tree: 700e1e84203c0bb3
+    control: false
+    was_finding: 80
+    text: "Re-score, contract v2: methods/testlet_balanced.py exactly as scored in entry 80 (ex-testing, claim 67): prior over kinds of rule shared within a side of the budget, under finding 48's answering rule."
+  - method: clustered
+    source_tree: 105034ecf2579fc0
+    control: false
+    text: "Re-score, contract v2: methods/clustered.py exactly as scored in entry 72 (ex-bandit, claim 65): Dirichlet process over whole rules, under finding 48's answering rule."
+  - method: price05
+    source_tree: fac04dbf571c7759
+    control: true
+    text: "Re-score, contract v2, control: methods/price05.py exactly as scored in entry 75 (ex-design, claim 74): finding 48's answering rule with every cost of a wrong 'changed' answer halved. Never published."

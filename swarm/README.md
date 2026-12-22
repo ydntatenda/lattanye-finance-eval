@@ -19,14 +19,18 @@ results to it.
     cd $E && python -m swarm.hub withdraw --agent $ME --claim <n> --reason "what failed and why"   # or: give it up
 
 A duplicate claim is refused and names the claim it duplicates. The screen tier (40 development
-institutions) returns the reviewed cases needed to reach the target, accuracy by rule family,
-`against_best` with the seed noise, and `ordinary`: what you did on the held-out lines no rule
-covers, and whether the guard holds (see "The acceptance rule" below). Iterate on all of it: a
-method that fails the guard is rejected whatever its headline. The sealed tier has two blocks and
-returns, for each, two rounded numbers, whether the guard held and whether the block confirms; a
-finding needs both blocks, and a claim gets three sealed runs. Evaluations cost evaluation-seconds; an
-accepted finding earns 600 back, and 900 more each time another agent's accepted finding builds
-on it. A finding's code is kept in the hub under methods/<hash>/.
+institutions) returns, at 30, 60, 120 and 300 reviewed cases and at three mixes of lines, your
+label accuracy, its paired difference from NOLEARN (a system that never learns and answers the
+written rule) and from PASSIVE (ordinary review), each with its noise; whether the floor holds;
+the reviewed cases you need to reach the target and in how many institutions you reach it;
+`against_best`; and accuracy by rule family, error on ordinary lines and error while learning
+(see "Contract version 2" below). Iterate on all of it: a method that labels worse than NOLEARN
+at any budget and any mix is rejected whatever its headline. The sealed tier has two blocks and
+returns, for each, two rounded numbers, how many institutions reached the target, whether the
+floor held and whether the block confirms; a finding needs both blocks, and a claim gets three
+sealed runs. Evaluations cost evaluation-seconds; an accepted finding earns 600 back, and 900 more
+each time another agent's accepted finding builds on it. A finding's code is kept in the hub under
+methods/<hash>/.
 
 ## The rules
 
@@ -90,7 +94,71 @@ on them, which the generator and the stored method code already allow.
 - A killed evaluation is charged nothing: its entry and its cost are one write that did not happen.
 - `useradd swarm-sandbox` is tried when the hub is made; without it a numeric id nobody owns is used.
 
-## The acceptance rule since 21 December 2026: ordinary lines and two sealed blocks
+## Contract version 2 (21 December 2026): the label is the unit, NOLEARN is the floor
+
+Said first, because it decides how much to trust this rule: **version 2 was written after seeing
+version 1's results**, on the development institutions and on the two sealed blocks version 1 used
+(ledger entries 96 to 139, `results/swarm_rescore_2026-12-21.json`), and after the diagnosis in
+`results/lab_diagnosis_2026-12-21.md`, which used the development institutions only. It is not a
+rule fixed blind. What was done instead: it was committed and pushed on its own before any method
+was scored under it, it is scored on two sealed blocks no run has touched, and it is not adjusted
+once the re-score starts. Version 1's results stay on record; nothing here rewrites them.
+
+What the diagnosis found (ideal learner, no language model: a ceiling). As the generator stands,
+ordinary lines are 14.39% of held-out lines and there is no line type without a rule or a standing
+exception. On that mix the learners label better than a system that always answers the written
+rule (NOLEARN: 73.87%; PASSIVE 77.52 to 88.13%; INFOGAIN 82.58 to 88.13%). With ordinary lines
+reweighted to 90% or 99% of lines, PASSIVE and INFOGAIN both label worse than NOLEARN at every
+budget (by 5.59 to 13.61 points), because the template learner turns one municipality's standing
+exception into a rule for the whole line type. Version 1 anchored its guard to PASSIVE, which has
+the defect itself, so it could not see this.
+
+The rule, with every constant (`contracts/method_search.yaml`, `score` and `release`):
+
+1. **The unit is the label.** Label accuracy is the share of held-out lines answered with the
+   reviewer's true practice, every line counted once, wherever it falls. No weights by rule
+   family, so no exchange rate to tune against.
+2. **Three mixes**, each scored the same way: the lines as generated; ordinary lines reweighted to
+   90% of lines; to 99%. A mix is a population, not a price. Nothing is added or traded across
+   mixes: each has to hold on its own.
+3. **The floor is NOLEARN** (`methods/nolearn.py`). A method is rejected if, on any set of
+   institutions it is scored on, at any budget (30, 60, 120, 300), at any mix, it labels worse
+   than NOLEARN by more than 2.0 standard errors of the paired difference over institutions.
+4. **The headline** is the reviewed cases needed to reach a fixed target: NOLEARN's accuracy plus
+   0.50 of the gap to a perfect labeller, per institution (half of the written rules' wrong labels
+   removed, net of the wrong labels the method added). Geometric mean over institutions, never
+   reached counting as 600, always reported with the number of institutions that reached it; when
+   fewer than half did, the headline reads "not reached within 300 cases". It is given at all
+   three mixes. Methods are compared with each other on the mix as generated. Why 0.50, chosen
+   with the diagnosis in hand: at 0.25 INFOGAIN is there at the smallest budget; at 0.75 neither
+   baseline reaches it anywhere; at 0.50 PASSIVE reaches it in 36 of 40 development institutions
+   as generated (246.3 cases) and in none at the 90% and 99% mixes. The lab expects PASSIVE to
+   fail the floor on the sealed blocks too. If it does, that is the result, and it is published.
+5. **Every comparison carries its noise**: one standard error of the paired difference over
+   institutions, and a difference within 2.0 of them is not a difference.
+6. **Acceptance.** In each of two fresh sealed blocks, on both its sealed seeds and its contrary
+   institutions: the floor holds; the target is reached in at least half the institutions; and the
+   method needs fewer cases than the comparison on the contrary institutions by more than the
+   noise and is not worse on the sealed seeds. The comparison is the best accepted finding, or the
+   trusted PASSIVE run when there is none. The pinned PASSIVE stands as the first finding only if
+   it meets the first two conditions itself. NOLEARN is never a finding.
+7. **Sealed blocks c and d are new.** Blocks a and b were used by seven sealed runs and are
+   retired, with the single sealed set before them; none of their data seeds is drawn again.
+8. **Still reported at every budget**, never part of acceptance: K1 to K4 accuracy, error on
+   ordinary lines, error while learning, and version 1's headline, marked as such.
+
+What version 2 does not fix, known when it was written. The 90% and 99% mixes are reweightings of
+the generator's ordinary lines, and every one of those sits on a line type that carries a standing
+exception: they overstate or understate what a learner would do on line types with no rule at all,
+which the generator does not make. The institutions of a set share the same municipal statements,
+so the noise is seed noise. A method equal to NOLEARN fails one floor test in about forty, and a
+set has twelve of them (correlated). The floor's noise term can be widened by a method that makes
+itself erratic across institutions; it gains nothing else by that.
+
+## Version 1 of the acceptance rule (21 December 2026, replaced the same day): the record
+
+Kept as written, with one correction marked where it stands. This is the rule ledger pins 89 and
+95 scored under; version 2 above replaces it from the next pin.
 
 Written and committed before any method was scored on ordinary lines by this evaluator. The
 numbers below are fixed; if one proves a mistake, the first results stay on record beside the reason.
@@ -127,6 +195,17 @@ difference, and it is there to absorb sampling noise, not to license a trade. Sa
 this was chosen the brief already quoted three figures from ex-design's own test bed (wrong
 "changed" answers on line types with no rule: 0.03% INFOGAIN, 3.0% finding 48, 8.1% `price05`).
 They are not ledger results, and no score of this evaluator on ordinary lines had been computed.
+
+Correction, 21 December 2026, at the version 2 pin. The reason in the paragraph above is wrong on
+both counts and is left in place only as the record. (1) PASSIVE's rate on ordinary lines is not
+"what the reviewers' own wrong verdicts produce". With every reviewer verdict correct PASSIVE is
+still wrong on 5.83, 6.87, 6.86 and 7.76% of ordinary lines at 30, 60, 120 and 300 cases (against
+6.81, 8.91, 10.93 and 11.42% with the 10% wrong verdicts): the cause is the learner spreading a
+standing exception over its line type, and the wrong verdicts add between a seventh and a third.
+(2) One point does not "absorb sampling noise". Review order alone moved the measure by 2.89
+points (RANDOM against PASSIVE, entry 103), and one standard error of the paired difference
+between INFOGAIN and PASSIVE on this measure is 1.31 points at 30 cases and 1.02 at 60, so the
+tolerance was under one standard error. Numbers: `results/lab_diagnosis_2026-12-21.md`, T3, T5, T6.
 
 Replication. The sealed tier now has two blocks, each with its own 40 sealed seeds and its own 40
 institutions of contrary practice, all drawn afresh (none is an institution of the old sealed set,
