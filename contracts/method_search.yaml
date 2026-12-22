@@ -1,0 +1,70 @@
+# The contract of the method search: what an agent may change, what it may not, who scores, what
+# a score costs, and when a result counts. swarm/contract.py reads this file; `python -m swarm.hub
+# init` pins it, with a hash of every file below, in the ledger.
+name: method_search
+
+# An agent's candidate may add or change files here and nowhere else.
+editable:
+  - "methods/**"
+
+# Everything the score depends on. The digest of these files names the evaluator: results under
+# different digests are not compared. The frozen baselines are here because the target is set by
+# methods/passive.py. Protected wins over editable.
+protected:
+  - "mvw/**"
+  - "swarm/**"
+  - "contracts/**"
+  - "tests/**"
+  - "datasets/**"
+  - "mvw_data/BUILD.json"
+  - "methods/__init__.py"
+  - "methods/_template.py"
+  - "methods/passive.py"
+  - "methods/random_order.py"
+  - "methods/infogain.py"
+
+# Never read by the evaluator, so not compared: git's own folder, caches and built data (.gitignore).
+ignored:
+  - ".git"
+  - "__pycache__"
+  - "*.pyc"
+  - ".pytest_cache"
+  - "mvw_data/seed*"
+  - "mvw_dry"
+  - "mvw_results"
+  - "raw"
+  - "checkpoints"
+  - "adapter_smoke"
+  - "results_dryrun"
+  - ".state"
+  - ".env"
+  - "merged"
+  - ".hf_cache"
+
+evaluator:
+  command: "python -m swarm.evaluate --candidate <worktree> --method <name> --tier screen|sealed --agent <id> --claim <n>"
+  reference: passive            # the method whose accuracy at 300 reviewed cases sets each institution's target
+  not_reached_counts_as: 600    # reviewed cases charged when a method never reaches the target (twice the full pool)
+  noise_z: 2.0                  # "more than the seed noise" = more than this many standard errors of the paired difference
+  episode_seconds: 60           # time limit for each of the two processes an institution needs
+  method_files: 40              # at most this many .py files under methods/
+  method_bytes: 1000000         # and this many bytes in all
+  screen:
+    seeds: "1000-1039"          # development institutions: the planted practice of mvw/rules.py, 40 data seeds
+    limit_seconds: 300          # an agent needs this much budget left to start a screen evaluation
+  sealed:
+    seeds: 40                   # sealed data seeds of the same practice, drawn from the evaluator's secret
+    contrary: 40                # institutions with contrary practice (swarm/contrary.py), drawn from the same secret
+    limit_seconds: 600
+    attempts_per_claim: 3       # every sealed answer leaks a little; a claim gets this many
+
+budget:                         # evaluation-seconds, all recorded in the ledger as `budget` entries
+  grant_seconds: 3600           # what `python -m swarm.hub grant <agent>` gives
+  accepted_finding_earns: 600   # to the agent whose finding is accepted
+  adopted_earns: 900            # to the owner of a finding each time another agent's accepted finding builds on it
+
+release: >
+  A finding exists only as a ledger entry made from an `evaluation` entry of the sealed tier.
+  It is accepted only if, on the institutions with contrary practice, it needs fewer reviewed
+  cases than the best accepted finding by more than the seed noise, and on the sealed seeds it is
+  not worse by more than the seed noise. Screen results never make a finding.
